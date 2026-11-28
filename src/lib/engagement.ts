@@ -3,7 +3,7 @@
 // scene sub-rating; the overall score, bands and the curve are computed here, in code, with a documented formula.
 import { z } from "zod";
 import { storyContextSchema } from "./story-context-schema";
-import { planOutput } from "./story-planning";
+import { planRequest } from "./story-planning";
 
 export const ENGAGEMENT_DIMENSIONS = [
   "opening_hook",
@@ -206,7 +206,7 @@ export type SessionEngagement = z.infer<typeof sessionEngagementSchema>;
 /** POST /api/story/engagement. Scene calls run in parallel (shared prefix cached), then one summary call. */
 export const engagementRequestSchema = z.object({
   title: text(200).min(1),
-  plan: planOutput,
+  plan: planRequest,
   context: storyContextSchema.optional(),
   /** The filmmaker's imported story text or digest (headed by the client), when there is one. */
   source: text(26_000).optional(),

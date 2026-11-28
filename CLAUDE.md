@@ -26,8 +26,8 @@ Team coding rules (Next.js, React, TypeScript, credentials) — imported here be
 ## Non-negotiables
 
 - Don't invent architecture, features or completed work. State how anything was verified: code-level, unit-tested, browser-tested or live-API-tested.
-- Preserve: localStorage session persistence, `short_film` as the only enabled format, the adaptive one-question interview, the chat + editable Story Editor UI, explicit Apply/Discard for every AI proposal, token usage tracking, and the warm cream/terracotta theme.
-- No PostgreSQL/Prisma, authentication, multi-user, RAG, extra formats, image/video/audio generation or budget estimation unless the user approves it (see `project-agent/DECISIONS.md`).
+- Preserve: localStorage session persistence, `short_film` as the only enabled format, the adaptive one-question interview, the chat + editable Story Editor UI, explicit Apply/Discard for every AI proposal, token usage tracking, and the graphite cinematic workspace theme with the shot timeline (D-040).
+- No PostgreSQL/Prisma, authentication, multi-user, RAG, extra formats, image/video/audio generation or film production budgeting unless the user approves it. AI-spend estimation is approved (D-039) (see `project-agent/DECISIONS.md`).
 - Never print, log, commit or request API keys or secrets. Don't change model IDs without verifying them against the account.
 - Commit only when the user asks.
 

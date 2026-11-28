@@ -2,7 +2,7 @@
 // Wikipedia is optional and only ever cites pages the server actually fetched.
 import { z } from "zod";
 import { storyContextSchema } from "./story-context-schema";
-import { planOutput } from "./story-planning";
+import { planRequest } from "./story-planning";
 
 export const ORIGINALITY_DIMENSIONS = ["plot", "characters", "scenes", "dialogue", "structure"] as const;
 export type OriginalityDimension = (typeof ORIGINALITY_DIMENSIONS)[number];
@@ -111,7 +111,7 @@ export type SessionOriginality = z.infer<typeof sessionOriginalitySchema>;
 /** POST /api/story/originality request. One review call, plus one comparison call only when references were verified. */
 export const originalityRequestSchema = z.object({
   title: text(200).min(1),
-  plan: planOutput,
+  plan: planRequest,
   context: storyContextSchema.optional(),
   /** The filmmaker's imported story text or digest (already headed by the client), when there is one. */
   source: text(26_000).optional(),

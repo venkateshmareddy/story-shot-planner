@@ -7,6 +7,8 @@ import {
   parseSessions,
   serializeSessions,
   SESSIONS_STORAGE_KEY,
+  withStablePlanIds,
+  withUsageTimestamps,
   type StorySession,
 } from "@/lib/session";
 
@@ -91,7 +93,7 @@ export function useSessions(): SessionStore {
 
   const update = useCallback((id: string, updater: (session: StorySession) => StorySession) => {
     setSessions((previous) =>
-      previous.map((session) => (session.id === id ? { ...updater(session), updatedAt: Date.now() } : session)),
+      previous.map((session) => (session.id === id ? { ...withUsageTimestamps(withStablePlanIds(updater(session), session), session), updatedAt: Date.now() } : session)),
     );
   }, []);
 

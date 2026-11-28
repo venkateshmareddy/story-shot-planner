@@ -373,12 +373,12 @@ export async function blueprintToPdf(bp: Blueprint): Promise<Uint8Array> {
   const title = writer.safe(bp.title).trim() || "Untitled project";
 
   doc.setTitle(title);
-  doc.setSubject(`${bp.status} filmmaking blueprint`);
+  doc.setSubject(`${bp.status === "Final" ? "Approved" : "Draft"} filmmaking blueprint`);
   doc.setCreator("AI Creative Studio");
 
   writer.text([{ text: title, bold: true }], { size: 22, leading: 28 });
   const statusLine = [
-    bp.status === "Final" ? `Final blueprint, ${bp.dateLabel}` : `Draft blueprint, prepared ${bp.dateLabel}`,
+    bp.status === "Final" ? `Approved blueprint, ${bp.dateLabel}` : `Draft blueprint, prepared ${bp.dateLabel}`,
     bp.runtimeSeconds > 0 ? `Runtime about ${bp.runtimeLabel}` : "",
   ]
     .filter(Boolean)

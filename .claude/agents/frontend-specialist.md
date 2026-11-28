@@ -1,6 +1,6 @@
 ---
 name: frontend-specialist
-description: UI specialist for AI Creative Studio. Use for React component work in src/app — the Studio shell, sidebar and session history, conversation panel, Story Editor, settings, usage views and voice recorder — and the client hooks use-sessions and use-token-budget. Preserves the warm cream/terracotta design. Reports defects outside its files instead of fixing them.
+description: UI specialist for AI Creative Studio. Use for React component work in src/app — the Studio shell, sidebar and session history, conversation panel, Story Editor, settings, usage views and voice recorder — and the client hooks use-sessions and use-token-budget. Builds the graphite cinematic workspace (D-040). Reports defects outside its files instead of fixing them.
 tools: Read, Grep, Glob, Edit, Write, Bash
 model: inherit
 color: orange

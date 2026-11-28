@@ -5,6 +5,8 @@ import { type SessionOriginality, sessionOriginalitySchema } from "@/lib/origina
 import { storyContextSchema } from "@/lib/story-context-schema";
 import type { StorySource } from "@/lib/source-text";
 import type { StoryContext } from "@/lib/story-context";
+import { type PlanApproval, planApprovalSchema } from "@/lib/approval";
+import { ensurePlanIds, stripAppFields } from "@/lib/plan-ids";
 import { planOutput, type ShotPlan } from "@/lib/story-planning";
 import { isUsageRecord, type UsageRecord } from "@/lib/usage";
 
@@ -44,7 +46,7 @@ export type ChatMessage = {
 };
 
 export function planSignature(plan: ShotPlan | null): string {
-  const text = JSON.stringify(plan);
+  const text = JSON.stringify(plan ? stripAppFields(plan) : plan);
   let hash = 5381;
   for (let index = 0; index < text.length; index += 1) hash = (hash * 33) ^ text.charCodeAt(index);
   return `${text.length}:${(hash >>> 0).toString(36)}`;
@@ -74,6 +76,8 @@ export type StorySession = {
   originality?: SessionOriginality;
   /** Latest Audience Retention Predictor report. Optional so older sessions still load. */
   engagement?: SessionEngagement;
+  /** The latest approved revision of the plan. Optional so older sessions still load. */
+  approval?: PlanApproval;
 };
 
 export type PersistedSessions = {
@@ -81,6 +85,25 @@ export type PersistedSessions = {
   activeId: string | null;
   sessions: StorySession[];
 };
+
+function planNeedsIds(plan: ShotPlan | null): plan is ShotPlan {
+  return !!plan && plan.scenes.some((scene) => !scene.id || scene.shots.some((shot) => !shot.id));
+}
+
+/** Every stored plan carries stable scene and shot ids; ids of unchanged scenes and shots survive edits. */
+export function withStablePlanIds(session: StorySession, previous?: StorySession): StorySession {
+  if (!planNeedsIds(session.plan)) return session;
+  return { ...session, plan: ensurePlanIds(session.plan, previous?.plan ?? null) };
+}
+
+/** Stamps records added by this update with the time they arrived; earlier records keep what they had. */
+export function withUsageTimestamps(session: StorySession, previous: StorySession, now: number = Date.now()): StorySession {
+  if (session.usage.length <= previous.usage.length) return session;
+  return {
+    ...session,
+    usage: session.usage.map((record, index) => (index >= previous.usage.length && record.at === undefined ? { ...record, at: now } : record)),
+  };
+}
 
 export function newId(): string {
   return typeof crypto !== "undefined" && crypto.randomUUID ? crypto.randomUUID() : `id-${Date.now()}-${Math.random()}`;
@@ -150,6 +173,12 @@ export function isStorySource(value: unknown): value is StorySource {
 
 /** Keep the session even if its saved story source is malformed; drop only the bad source. */
 /** Keep the session even if its saved engagement report is malformed; drop only the report. */
+function withValidApproval(session: StorySession): StorySession {
+  if (session.approval === undefined || planApprovalSchema.safeParse(session.approval).success) return session;
+  const { approval: _dropped, ...rest } = session;
+  return rest;
+}
+
 function withValidEngagement(session: StorySession): StorySession {
   if (session.engagement === undefined || sessionEngagementSchema.safeParse(session.engagement).success) return session;
   const { engagement: _dropped, ...rest } = session;
@@ -223,7 +252,7 @@ export function parseSessions(raw: string | null): PersistedSessions {
     if (!parsed || typeof parsed !== "object") return empty;
     const record = parsed as Record<string, unknown>;
     if (record.version !== SESSIONS_STORAGE_VERSION || !Array.isArray(record.sessions)) return empty;
-    const sessions = record.sessions.filter(isStorySession).map(withValidSource).map(withValidOriginality).map(withValidEngagement);
+    const sessions = record.sessions.filter(isStorySession).map(withValidSource).map(withValidOriginality).map(withValidEngagement).map(withValidApproval).map((session) => withStablePlanIds(session));
     const activeId = typeof record.activeId === "string" && sessions.some((s) => s.id === record.activeId)
       ? record.activeId
       : (sessions[0]?.id ?? null);

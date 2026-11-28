@@ -31,6 +31,7 @@ import {
   type PlanOutline,
   planOutlineOutput,
   type ShotPlan,
+  sceneShotsAccepted,
   sceneShotsOutput,
 } from "@/lib/story-planning";
 import { sumUsage, type UsageRecord } from "@/lib/usage";
@@ -50,7 +51,13 @@ export type PlanOptions = {
   prewarmTimeoutMs?: number;
 };
 
-export type PlanResult = { plan: ShotPlan; usage: UsageRecord };
+export type PlanResult = {
+  plan: ShotPlan;
+  /** One record summing every call, as before. */
+  usage: UsageRecord;
+  /** One record per model call: the outline, the cache prewarm and each scene. */
+  calls: UsageRecord[];
+};
 
 export type PlanFailure = "outline" | "scene" | "invalid_plan";
 
@@ -66,11 +73,34 @@ export class PlanGenerationError extends Error {
 }
 
 export const OUTLINE_MAX_OUTPUT_TOKENS = 3_000;
-export const SCENE_MAX_OUTPUT_TOKENS = 4_000;
+export const SCENE_MAX_OUTPUT_TOKENS = 4_500;
 export const OUTLINE_TIMEOUT_MS = 75_000;
 export const SCENE_TIMEOUT_MS = 100_000;
 
 type Shots = ShotPlan["scenes"][number]["shots"];
+
+const WHY_QUOTE_LIMIT = 240;
+const WHY_CHOICE_LIMIT = 420;
+
+function clipText(text: string, limit: number): string {
+  const clean = text.replace(/\s+/g, " ").trim();
+  return clean.length > limit ? `${clean.slice(0, limit - 1).trimEnd()}…` : clean;
+}
+
+/** Keeps an explanation only when it says something; a shot with nothing to explain stores null. */
+export function cleanShotWhy<T extends { why?: { storyQuote: string; directionQuote: string; choice: string } | null }>(shot: T): T {
+  const why = shot.why;
+  const choice = why ? clipText(why.choice, WHY_CHOICE_LIMIT) : "";
+  if (!why || !choice) return { ...shot, why: null };
+  return {
+    ...shot,
+    why: {
+      storyQuote: clipText(why.storyQuote, WHY_QUOTE_LIMIT),
+      directionQuote: clipText(why.directionQuote, WHY_QUOTE_LIMIT),
+      choice,
+    },
+  };
+}
 
 /** Everything a scene call needs to keep names and continuity consistent with the rest of the film. */
 function outlineBrief(outline: PlanOutline) {
@@ -152,10 +182,10 @@ async function writeScene(
   const own = section(SECTION.sceneToWrite, `Scene ${sceneNumber}`);
   const input = shared.cached ? { cachedPrefix: shared.prefix, input: own } : { input: `${shared.prefix}${own}` };
   const result = await untilAborted(callModel({ ...call, ...input, signal, timeoutMs }), signal);
-  const parsed = sceneShotsOutput.safeParse(result.output);
+  const parsed = sceneShotsAccepted.safeParse(result.output);
   if (!parsed.success) throw new ModelOutputError(`Invalid shots for scene ${sceneNumber}`, result.usage);
   if (!parsed.data.shots.length) throw new PlanGenerationError("scene", `Scene ${sceneNumber} has no shots.`);
-  return { shots: parsed.data.shots, usage: result.usage };
+  return { shots: parsed.data.shots.map(cleanShotWhy), usage: result.usage };
 }
 
 /**
@@ -214,5 +244,10 @@ export async function runPlan(input: PlanInput, callModel: CallModel, options: P
   const problem = findPlanProblem(plan);
   if (problem) throw new PlanGenerationError("invalid_plan", problem);
   const prewarmUsage = prewarm.usage ? [prewarm.usage] : [];
-  return { plan, usage: sumUsage("plan", [outlineUsage, ...prewarmUsage, ...scenes.map(({ usage }) => usage)]) };
+  const calls: UsageRecord[] = [
+    { ...outlineUsage, call: "outline" },
+    ...prewarmUsage.map((record): UsageRecord => ({ ...record, call: "prewarm" })),
+    ...scenes.map(({ usage }, index): UsageRecord => ({ ...usage, call: "scene", scene: index + 1 })),
+  ];
+  return { plan, usage: sumUsage("plan", calls), calls };
 }

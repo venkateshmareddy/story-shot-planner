@@ -228,7 +228,7 @@ export async function generatePlan(
   collected: CollectedItem[],
   context?: StoryContext,
   options?: RequestOptions,
-): Promise<AgentResult<{ plan: ShotPlan } & WithUsage>> {
+): Promise<AgentResult<{ plan: ShotPlan; calls: UsageRecord[] } & WithUsage>> {
   const result = await postJson(
     "/api/story/plan",
     {
@@ -245,7 +245,8 @@ export async function generatePlan(
   if (!data.title || !Array.isArray(data.scenes)) {
     return { ok: false, error: "The plan couldn’t be generated. Try again." };
   }
-  return { ok: true, plan: data as unknown as ShotPlan, usage: pickUsage(data) };
+  const calls = Array.isArray(data.calls) ? data.calls.filter(isUsageRecord) : [];
+  return { ok: true, plan: data as unknown as ShotPlan, usage: pickUsage(data), calls };
 }
 
 function isSpecialistId(value: unknown): value is SpecialistId {

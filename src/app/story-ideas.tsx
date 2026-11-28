@@ -21,6 +21,7 @@ import {
   rememberShown,
   toggleSelected,
 } from "@/lib/ideas-flow";
+import { GENRES } from "@/lib/genres";
 import { STOPPED_MESSAGE } from "@/lib/request-stop";
 import { totalUsage } from "@/lib/session";
 import { askIdeas } from "@/lib/studio-agent";
@@ -50,6 +51,7 @@ const CONCEPT_DETAILS = [
 ] as const satisfies readonly (readonly [keyof StoryConcept, string])[];
 
 export function StoryIdeas({ onDevelop, onBack }: StoryIdeasProps) {
+  const directionRef = useRef<HTMLTextAreaElement>(null);
   const [stage, setStage] = useState<Stage>("opening");
   const [chip, setChip] = useState<string | null>(null);
   const [openingDraft, setOpeningDraft] = useState("");
@@ -268,11 +270,36 @@ export function StoryIdeas({ onDevelop, onBack }: StoryIdeasProps) {
               ))}
             </div>
           </fieldset>
+          <fieldset className="story-ideas-fieldset">
+            <legend className="story-ideas-question">Explore genres</legend>
+            <p className="muted story-ideas-hint">Pick one to fill in a starting idea. You can edit it before asking for ideas.</p>
+            <div className="genre-grid">
+              {GENRES.map((genre) => (
+                <button
+                  key={genre.id}
+                  type="button"
+                  className="genre-card"
+                  style={{ backgroundImage: `linear-gradient(145deg, ${genre.from}, ${genre.to})` }}
+                  aria-pressed={openingDraft === genre.prompt}
+                  disabled={pending}
+                  onClick={() => {
+                    setChip(null);
+                    setOpeningDraft(genre.prompt);
+                    directionRef.current?.focus();
+                  }}
+                >
+                  <span className="genre-name">{genre.name}</span>
+                  <span className="genre-prompt">{genre.prompt}</span>
+                </button>
+              ))}
+            </div>
+          </fieldset>
           <label className="editor-field-label" htmlFor="story-ideas-direction">
             {chip ? "Tell us a little more (optional)" : "Or describe it in your own words"}
           </label>
           <textarea
             id="story-ideas-direction"
+            ref={directionRef}
             className="editor-input"
             rows={2}
             value={openingDraft}

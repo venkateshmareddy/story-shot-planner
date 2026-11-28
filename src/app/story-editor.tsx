@@ -1,6 +1,6 @@
 "use client";
 
-import { type KeyboardEvent, type ReactNode, type RefObject, useEffect, useId, useRef, useState } from "react";
+import { type KeyboardEvent, type ReactNode, type RefObject, useEffect, useId, useMemo, useRef, useState } from "react";
 import {
   LOOK_KIND_LABELS,
   LOOK_STATUS_LABELS,
@@ -9,6 +9,12 @@ import {
   lookValue,
   openLooksLine,
 } from "@/lib/look-and-feel";
+import { ApprovalBadge, ApprovalDialog } from "@/app/approval-panel";
+import { Field } from "@/app/editor-field";
+import { ShotWorkspace } from "@/app/shot-workspace";
+import { WhyShot } from "@/app/why-shot";
+import { projectSpend, spendLine } from "@/lib/spend";
+import { approvalStatus, findReviewIssues, type ReviewIssue } from "@/lib/approval";
 import type { StorySession } from "@/lib/session";
 import type { StorySource } from "@/lib/source-text";
 import {
@@ -44,34 +50,6 @@ function sceneId(index: number) {
 }
 function shotId(scene: number, shot: number) {
   return `${sceneId(scene)}_SH${String(shot + 1).padStart(2, "0")}`;
-}
-
-function Field({
-  label,
-  value,
-  multiline,
-  onChange,
-  placeholder,
-}: {
-  label: string;
-  value: string;
-  multiline?: boolean;
-  onChange: (value: string) => void;
-  placeholder?: string;
-}) {
-  const id = useId();
-  return (
-    <div className="editor-field">
-      <label className="editor-field-label" htmlFor={id}>
-        {label}
-      </label>
-      {multiline ? (
-        <textarea id={id} className="editor-input" rows={2} value={value} placeholder={placeholder} onChange={(event) => onChange(event.target.value)} />
-      ) : (
-        <input id={id} className="editor-input" type="text" value={value} placeholder={placeholder} onChange={(event) => onChange(event.target.value)} />
-      )}
-    </div>
-  );
 }
 
 function EditToggle({ editing, onClick, label }: { editing: boolean; onClick: () => void; label: string }) {
@@ -114,6 +92,7 @@ export function StoryEditor({
   session,
   busy,
   onEditPlan,
+  onApprovePlan,
   onApproveFact,
   onRemoveFact,
   onEditFact,
@@ -121,17 +100,74 @@ export function StoryEditor({
 }: {
   session: StorySession;
   onEditPlan: PlanEditor;
+  onApprovePlan: (acceptedIds: string[]) => string;
 } & ContextActions) {
   const contextActions: ContextActions = { busy, onApproveFact, onRemoveFact, onEditFact, onAddLook };
   const { plan } = session;
   const [editing, setEditing] = useState<Set<string>>(new Set());
   const [collapsed, setCollapsed] = useState<Set<number>>(new Set());
+  const [reviewing, setReviewing] = useState(false);
+  const [activeSceneId, setActiveSceneId] = useState<string | undefined>(undefined);
+  const [selectedShotId, setSelectedShotId] = useState<string | undefined>(undefined);
+  const status = approvalStatus(session);
+  const { source: storySource, messages: chatMessages } = session;
+  const issues = useMemo(
+    () => findReviewIssues({ plan, source: storySource, messages: chatMessages }),
+    [plan, storySource, chatMessages],
+  );
+
+  function applyStoryWording(issue: ReviewIssue) {
+    const { shotId, dialogue } = issue;
+    if (!shotId || !dialogue?.storyLine) return;
+    const storyLine = dialogue.storyLine;
+    onEditPlan((draft) => {
+      for (const scene of draft.scenes) {
+        const target = scene.shots.find((shot) => shot.id === shotId)?.dialogue[dialogue.lineIndex];
+        if (target && target.line === dialogue.planLine) {
+          target.line = storyLine;
+          return;
+        }
+      }
+    });
+  }
+
+  function selectShot(sceneId: string, shotId: string) {
+    setActiveSceneId(sceneId);
+    setSelectedShotId(shotId);
+  }
+
+  function selectScene(sceneId: string) {
+    setActiveSceneId(sceneId);
+    setSelectedShotId(plan?.scenes.find((scene) => scene.id === sceneId)?.shots[0]?.id);
+  }
+
+  function showIssue(issue: ReviewIssue) {
+    if (issue.sceneId) {
+      setActiveSceneId(issue.sceneId);
+      setSelectedShotId(issue.shotId ?? plan?.scenes.find((scene) => scene.id === issue.sceneId)?.shots[0]?.id);
+    }
+    const sceneIndex = plan?.scenes.findIndex((scene) => scene.id === issue.sceneId) ?? -1;
+    if (sceneIndex >= 0) {
+      setCollapsed((prev) => {
+        const next = new Set(prev);
+        next.delete(sceneIndex);
+        return next;
+      });
+    }
+    window.setTimeout(() => {
+      const target = document.getElementById(issue.shotId ? `shot-${issue.shotId}` : `scene-${issue.sceneId}`);
+      target?.scrollIntoView({ block: "center", behavior: "smooth" });
+      target?.focus({ preventScroll: true });
+    }, 50);
+  }
 
   // Reset view state when switching projects.
   // biome-ignore lint/correctness/useExhaustiveDependencies: intentionally keyed on the active project id.
   useEffect(() => {
     setEditing(new Set());
     setCollapsed(new Set());
+    setActiveSceneId(undefined);
+    setSelectedShotId(undefined);
   }, [session.id]);
 
   const isEditing = (key: string) => editing.has(key);
@@ -176,10 +212,27 @@ export function StoryEditor({
 
   return (
     <section className="editor-panel panel" aria-label="Your story">
+      {reviewing && (
+        <ApprovalDialog
+          issues={issues}
+          status={status}
+          onApprove={onApprovePlan}
+          onShowIssue={showIssue}
+          onUseStoryWording={applyStoryWording}
+          onClose={() => setReviewing(false)}
+        />
+      )}
       <header className="editor-head editor-doc-head">
         <p className="muted studio-eyebrow">Shot planner</p>
-        <h2 className="studio-title editor-doc-title">{session.title || "Untitled project"}</h2>
+        <div className="editor-title-row">
+          <h2 className="studio-title editor-doc-title">{session.title || "Untitled project"}</h2>
+          <ApprovalBadge status={status} />
+          <button type="button" className="button secondary approval-open" disabled={busy} onClick={() => setReviewing(true)}>
+            Review &amp; approve
+          </button>
+        </div>
         {plan.logline && <p className="editor-logline">{plan.logline}</p>}
+        {session.usage.length > 0 && <p className="muted spend-line">AI usage for this project: {spendLine(projectSpend(session))}</p>}
         {session.source && <SourceLine source={session.source} />}
         <dl className="bp-stats">
           <div>
@@ -204,6 +257,18 @@ export function StoryEditor({
           </div>
         </dl>
       </header>
+
+      <ShotWorkspace
+        session={session}
+        plan={plan}
+        issues={issues}
+        onUseStoryWording={applyStoryWording}
+        activeSceneId={activeSceneId}
+        selectedShotId={selectedShotId}
+        onSelectScene={selectScene}
+        onSelectShot={selectShot}
+        onEditPlan={onEditPlan}
+      />
 
       <div className="editor-doc" key={`doc-${session.id}`}>
         <div className="editor-section">
@@ -263,7 +328,7 @@ export function StoryEditor({
             const sceneEditing = isEditing(key);
             return (
               // biome-ignore lint/suspicious/noArrayIndexKey: Scenes are edited in place by position.
-              <section className="studio-scene" key={sceneIndex}>
+              <section className="studio-scene" key={sceneIndex} id={scene.id ? `scene-${scene.id}` : undefined} tabIndex={-1}>
                 <div className="scene-bar">
                   <button
                     className="scene-toggle"
@@ -280,7 +345,7 @@ export function StoryEditor({
                 </div>
 
                 {open && (sceneEditing ? (
-                  <SceneEdit sceneIndex={sceneIndex} scene={scene} onEditPlan={onEditPlan} />
+                  <SceneEdit sceneIndex={sceneIndex} scene={scene} session={session} onEditPlan={onEditPlan} />
                 ) : (
                   <SceneRead scene={scene} sceneIndex={sceneIndex} />
                 ))}
@@ -807,10 +872,12 @@ function LocationEdit({ plan, onEditPlan }: { plan: ShotPlan; onEditPlan: PlanEd
 function SceneEdit({
   sceneIndex,
   scene,
+  session,
   onEditPlan,
 }: {
   sceneIndex: number;
   scene: Scene;
+  session: StorySession;
   onEditPlan: PlanEditor;
 }) {
   return (
@@ -828,7 +895,7 @@ function SceneEdit({
       <div className="shot-grid">
         {scene.shots.map((shot, shotIndex) => (
           // biome-ignore lint/suspicious/noArrayIndexKey: Shots are edited in place by position.
-          <article className="shot-card" key={shotIndex}>
+          <article className="shot-card" key={shotIndex} id={shot.id ? `shot-${shot.id}` : undefined} tabIndex={-1}>
             <div className="editor-card-head">
               <span className="shot-ref">{shotId(sceneIndex, shotIndex)}</span>
               <RemoveButton label={`Remove shot ${shotId(sceneIndex, shotIndex)}`} onClick={() => onEditPlan((p) => { p.scenes[sceneIndex].shots.splice(shotIndex, 1); })} />
@@ -859,6 +926,7 @@ function SceneEdit({
               <Field label="Sound" value={shot.sound} onChange={(v) => onEditPlan((p) => { p.scenes[sceneIndex].shots[shotIndex].sound = v; })} />
             </div>
             <DialogueEdit sceneIndex={sceneIndex} shotIndex={shotIndex} lines={shot.dialogue} onEditPlan={onEditPlan} />
+            <WhyShot shot={shot} session={session} />
           </article>
         ))}
         <SectionAdd

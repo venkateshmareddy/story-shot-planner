@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { ExportMenu } from "@/app/export-menu";
 import { ConversationPanel, type UploadingKind } from "./conversation-panel";
 import { EngagementPanel } from "./engagement-report";
@@ -29,7 +29,12 @@ import {
 } from "@/lib/quick-actions";
 import { REPORT_CONFIRM_COPY, reportEntry, runConfirmedReport } from "@/lib/report-confirm";
 import { rollbackTurn, STOPPED_IMPORT_MESSAGE, STOPPED_MESSAGE, stoppedNotice } from "@/lib/request-stop";
-import { MAX_SESSION_TITLE, newId, planSignature, type ChatMessage, type StorySession } from "@/lib/session";
+import { approvePlan, approvalStatus } from "@/lib/approval";
+import { ensurePlanIds } from "@/lib/plan-ids";
+import { estimateLine, estimateTokens, sumTokens } from "@/lib/spend";
+import { StageBar, StartScreen, type StartStory } from "@/app/start-screen";
+import { suggestTitle, UNTITLED_PROJECT } from "@/lib/title-suggestion";
+import { newId, planSignature, type ChatMessage, type StorySession } from "@/lib/session";
 import { checkSourceText, needsDigest, type SourceKind, type StorySource, storyForStep } from "@/lib/source-text";
 import {
   approveFact,
@@ -89,7 +94,6 @@ export function StudioApp() {
   const [settingsSection, setSettingsSection] = useState<SettingsSection>("usage");
   const [creating, setCreating] = useState(false);
   const [exploring, setExploring] = useState(false);
-  const [titleDraft, setTitleDraft] = useState("");
   const [input, setInput] = useState("");
   const [busySessionId, setBusySessionId] = useState<string | null>(null);
   const [error, setError] = useState("");
@@ -115,6 +119,7 @@ export function StudioApp() {
   const requestControllersRef = useRef(new Map<number, AbortController>());
   const uploadControllersRef = useRef(new Set<AbortController>());
   const exploreButtonRef = useRef<HTMLButtonElement>(null);
+  const [mobileTab, setMobileTab] = useState<"chat" | "plan">("chat");
   const refocusExploreRef = useRef(false);
   const micTranscriptionsRef = useRef(0);
   const [composerFocus, setComposerFocus] = useState(0);
@@ -287,16 +292,33 @@ export function StudioApp() {
     applyInterviewTurn(id, result);
   }
 
-  function submitTitle(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const title = titleDraft.trim();
-    if (!title) return;
+  function startFromStory(story: StartStory) {
+    const title = suggestTitle(story.text, story.name);
     const id = store.create(title);
     setCreating(false);
-    setTitleDraft("");
     setView("chat");
     closeDrawer();
-    void openConversation(id, title);
+    const source: StorySource = {
+      name: story.name,
+      kind: story.kind,
+      characters: story.text.length,
+      text: story.text,
+      ...(story.pages ? { pages: story.pages } : {}),
+    };
+    void adoptSource(id, source, { title, answered: [], context: undefined });
+  }
+
+  function startVoiceProject() {
+    const id = store.create(UNTITLED_PROJECT);
+    const note: ChatMessage = {
+      id: newId(),
+      role: "agent",
+      text: "Tap the microphone below and tell me your story. I’ll turn it into text for you to check, and nothing is sent until you press send.",
+    };
+    store.update(id, (current) => ({ ...current, messages: [note] }));
+    setCreating(false);
+    setView("chat");
+    closeDrawer();
   }
 
   function closeIdeas() {
@@ -310,13 +332,17 @@ export function StudioApp() {
     store.update(id, (session) => sessionFromConcept(session, concept, usage));
     setExploring(false);
     setCreating(false);
-    setTitleDraft("");
     setView("chat");
     closeDrawer();
     void openConversation(id, title, conceptSource(concept), seedContextFromConcept(concept));
   }
 
   async function sendDiscovery(session: StorySession, text: string, fromComposer = true) {
+    if (session.title === UNTITLED_PROJECT && !session.source) {
+      const title = suggestTitle(text);
+      store.rename(session.id, title);
+      session = { ...session, title };
+    }
     const command = detectDiscoveryCommand(text);
     const toPlan = command === "stop" || (session.readyToPlan && !session.pendingQuestion);
     const story = storyForStep(session.title, session.source, toPlan ? "plan" : "interview");
@@ -606,15 +632,17 @@ export function StudioApp() {
       role: "agent",
       text: "Your shot plan is ready on the right. Tell me what to change, or tap a button below for expert advice. Nothing changes until you press Apply.",
     };
+    const plan = ensurePlanIds(result.plan);
     store.update(session.id, (current) => ({
       ...current,
-      plan: result.plan,
+      plan,
       phase: "refining",
       readyToPlan: false,
       pendingQuestion: null,
       messages: [...current.messages, message],
     }));
-    recordUsage(session.id, result.usage);
+    const calls = result.calls.map((call) => (call.scene ? { ...call, sceneId: plan.scenes[call.scene - 1]?.id ?? "" } : call));
+    recordUsage(session.id, calls.length > 0 ? calls : result.usage);
   }
 
   function doGeneratePlan() {
@@ -663,6 +691,21 @@ export function StudioApp() {
     store.update(active.id, (current) => withSessionContext(current, change));
   }
 
+  function withEstimate(copy: { title: string; text: string; option?: { label: string; note: string } }, report: "originality" | "engagement", session: StorySession) {
+    return { ...copy, text: `${copy.text} ${estimateLine(estimateTokens(report, session), budget, usedTokens)}` };
+  }
+
+  function approveCurrentPlan(acceptedIds: string[]): string {
+    if (!active) return "";
+    const check = approvePlan(active, acceptedIds);
+    if (!check.ok) return check.error;
+    store.update(active.id, (current) => {
+      const result = approvePlan(current, acceptedIds);
+      return result.ok ? result.session : current;
+    });
+    return "";
+  }
+
   function editPlan(mutate: (plan: ShotPlan) => void) {
     if (!active) return;
     store.update(active.id, (current) => {
@@ -673,7 +716,7 @@ export function StudioApp() {
     });
   }
 
-  async function adoptSource(id: string, imported: StorySource) {
+  async function adoptSource(id: string, imported: StorySource, fresh?: Pick<StorySession, "title" | "answered" | "context">) {
     const previous = sessionById(id)?.source;
     const replaced = previous?.name;
     let source = imported;
@@ -701,7 +744,7 @@ export function StudioApp() {
     }
     const note: ChatMessage = { id: newId(), role: "agent", text: sourceNote(source, { replaced, digestFailed }) };
     store.update(id, (current) => ({ ...current, source, messages: [...current.messages, note] }));
-    const session = sessionById(id);
+    const session = sessionById(id) ?? fresh;
     const story = storyForStep(session?.title ?? "", source, "interview");
     if (digestFailed || !session || !story.ok) {
       clearBusyNote(id);
@@ -867,7 +910,6 @@ export function StudioApp() {
   function startNewChat() {
     setCreating(true);
     setExploring(false);
-    setTitleDraft("");
     setView("chat");
     setError("");
     closeDrawer();
@@ -890,6 +932,16 @@ export function StudioApp() {
   }
 
   const showTitlePrompt = view === "chat" && (creating || (store.hydrated && !active));
+  const hasPlan = Boolean(active?.plan);
+  const tabState = useRef({ id: "", plan: false });
+  useEffect(() => {
+    const id = active?.id ?? "";
+    if (id !== tabState.current.id) setMobileTab(hasPlan ? "plan" : "chat");
+    else if (hasPlan && !tabState.current.plan) setMobileTab("plan");
+    tabState.current = { id, plan: hasPlan };
+  }, [active?.id, hasPlan]);
+  const usedTokens = sumTokens(store.sessions.flatMap((session) => session.usage));
+  const stageIndex = !active ? 0 : active.plan ? (approvalStatus(active).state === "approved" ? 3 : 2) : active.source || active.answered.length > 0 ? 1 : 0;
 
   if (view === "settings") {
     return (
@@ -959,47 +1011,30 @@ export function StudioApp() {
         ) : showTitlePrompt && exploring ? (
           <StoryIdeas onDevelop={developConcept} onBack={closeIdeas} />
         ) : showTitlePrompt ? (
-          <section className="new-chat" aria-labelledby="new-chat-title">
-            <h2 className="studio-title" id="new-chat-title">
-              Start a new project
-            </h2>
-            <form className="new-chat-form" onSubmit={submitTitle}>
-              <label className="editor-field-label" htmlFor="new-chat-input">
-                Title
-              </label>
-              <input
-                id="new-chat-input"
-                className="editor-input"
-                type="text"
-                value={titleDraft}
-                maxLength={MAX_SESSION_TITLE}
-                placeholder="e.g. The Lighthouse Keeper"
-                onChange={(event) => setTitleDraft(event.target.value)}
-              />
-              <button className="button" type="submit" disabled={!titleDraft.trim()}>
-                Create project
-              </button>
-            </form>
-            <p className="muted new-chat-hint">
-              That’s all we need to start. We’ll ask about the rest, one question at a time.
-            </p>
-            <div className="new-chat-ideas">
-              <h3 className="new-chat-ideas-title">Don’t have a story idea yet?</h3>
-              <p className="muted new-chat-ideas-text">
-                Let AI help you discover your next story through creative ideas, premises and plot possibilities.
-              </p>
-              <button
-                ref={exploreButtonRef}
-                className="button secondary new-chat-ideas-button"
-                type="button"
-                onClick={() => setExploring(true)}
-              >
-                <span aria-hidden="true">✨</span> Explore story suggestions
-              </button>
-            </div>
-          </section>
+          <StartScreen
+            exploreRef={exploreButtonRef}
+            onUseStory={startFromStory}
+            onVoice={startVoiceProject}
+            onExplore={() => setExploring(true)}
+          />
         ) : active ? (
-          <div className="workspace-grid">
+          <>
+          <div className="stage-row">
+            <StageBar
+              current={stageIndex}
+              reachable={active.plan ? [0, 1, 2] : [0, 1]}
+              onSelect={(index) => setMobileTab(index >= 2 ? "plan" : "chat")}
+            />
+            <nav className="mobile-tabs" aria-label="Workspace view">
+              <button type="button" className="mobile-tab" aria-pressed={mobileTab === "chat"} onClick={() => setMobileTab("chat")}>
+                Chat
+              </button>
+              <button type="button" className="mobile-tab" aria-pressed={mobileTab === "plan"} onClick={() => setMobileTab("plan")}>
+                Shot plan
+              </button>
+            </nav>
+          </div>
+          <div className="workspace-grid" data-tab={mobileTab}>
             <ConversationPanel
               session={active}
               busy={busy}
@@ -1009,6 +1044,7 @@ export function StudioApp() {
               voiceError={voiceError}
               micError={micError}
               voiceAdded={voiceAdded}
+              estimateNote={estimateLine(estimateTokens("plan", active), budget, usedTokens)}
               canGeneratePlan={
                 active.phase === "discovery" &&
                 (active.answered.length >= 1 || contextReadiness(active.context ?? EMPTY_CONTEXT).ready)
@@ -1072,6 +1108,7 @@ export function StudioApp() {
               session={active}
               busy={busy}
               onEditPlan={editPlan}
+              onApprovePlan={approveCurrentPlan}
               onApproveFact={(key) => updateContext((context) => approveFact(context, key))}
               onRemoveFact={(key) => updateContext((context) => removeFact(context, key))}
               onEditFact={(key, value) => updateContext((context) => editFact(context, key, value))}
@@ -1080,7 +1117,7 @@ export function StudioApp() {
             {confirmReport && showReportAction(confirmReport, active) && (
               <ReportConfirmDialog
                 key={`${active.id}:${confirmReport}`}
-                copy={REPORT_CONFIRM_COPY[confirmReport]}
+                copy={withEstimate(REPORT_CONFIRM_COPY[confirmReport], confirmReport, active)}
                 busy={busy || transcribing || uploading !== null}
                 option={wikipediaLookup}
                 onAccept={(references) => acceptReport(confirmReport, references)}
@@ -1088,6 +1125,7 @@ export function StudioApp() {
               />
             )}
           </div>
+          </>
         ) : null}
       </main>
     </div>

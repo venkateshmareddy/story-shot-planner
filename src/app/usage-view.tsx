@@ -3,6 +3,8 @@
 import { STORY_MODEL } from "@/lib/models";
 import { totalUsage, type StorySession } from "@/lib/session";
 import { DEFAULT_GEMINI_TRANSCRIBE_MODEL } from "@/lib/transcription";
+import { downloadBlob } from "@/lib/download-file";
+import { usageCsv } from "@/lib/usage-csv";
 import type { UsageRecord } from "@/lib/usage";
 
 const numberFormat = new Intl.NumberFormat();
@@ -41,6 +43,18 @@ export function UsageView({ sessions, budget }: { sessions: StorySession[]; budg
           ))}
         </span>
       </header>
+
+      <div className="usage-actions">
+        <button
+          type="button"
+          className="button secondary"
+          disabled={allRecords.length === 0}
+          onClick={() => downloadBlob(new Blob([usageCsv(sessions)], { type: "text/csv;charset=utf-8" }), "model-usage.csv")}
+        >
+          Download usage CSV
+        </button>
+        <span className="muted">One row per model call. Dollar costs appear only for models with a confirmed price.</span>
+      </div>
 
       <dl className="usage-totals">
         <div>

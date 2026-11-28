@@ -21,7 +21,7 @@
   border-radius: .6rem;
   background: var(--paper);
   color: var(--ink);
-  box-shadow: 0 .6rem 1.6rem rgb(35 29 23 / 14%);
+  box-shadow: 0 .6rem 1.6rem rgb(0 0 0 / 40%);
 }
 
 .item {
@@ -79,4 +79,12 @@
   color: var(--accent);
   font-size: .8rem;
   text-align: right;
+}
+
+.note {
+  margin: 0;
+  padding: .5rem .75rem .35rem;
+  max-width: 16rem;
+  color: var(--muted);
+  font-size: .8rem;
 }

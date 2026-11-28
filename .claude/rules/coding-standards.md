@@ -18,7 +18,7 @@ All code and architecture must be production-grade and designed so the system ca
 
 - TypeScript strict. Infer types from Zod schemas. Reuse the shared schemas and limits in `src/lib` instead of redefining them.
 - One model call per user action, with a bounded `max_output_tokens`. Record usage only from the real `response.usage`.
-- Keep the design tokens on `:root` in `src/app/globals.css` (warm cream / terracotta). Don't restyle or add themes unless asked.
+- Keep the design tokens on `:root` in `src/app/globals.css` (graphite cinematic workspace, D-040). Don’t add other themes unless asked.
 - No new dependencies without a stated reason. Prefer the platform (`node:test`, Web APIs).
 - No comments by default — one short line only for a non-obvious why.
 - Preserve working behaviour. Never change behaviour just to make a test pass.

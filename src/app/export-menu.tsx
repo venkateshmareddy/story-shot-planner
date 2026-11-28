@@ -1,17 +1,22 @@
 "use client";
 
 import { type KeyboardEvent, useCallback, useEffect, useId, useRef, useState } from "react";
-import { buildBlueprint, canExportFinal } from "@/lib/blueprint";
+import { approvalStatus } from "@/lib/approval";
+import { buildBlueprint } from "@/lib/blueprint";
+import { downloadBlob } from "@/lib/download-file";
 import type { StorySession } from "@/lib/session";
 import styles from "./export-menu.module.css";
 
 type ExportFormat = "pdf" | "docx";
 type ExportOption = { label: string; format: ExportFormat };
 
-const OPTIONS: ExportOption[] = [
-  { label: "PDF", format: "pdf" },
-  { label: "Word (.docx)", format: "docx" },
-];
+function optionsFor(approved: boolean): ExportOption[] {
+  const kind = approved ? "approved" : "draft";
+  return [
+    { label: `Download ${kind} PDF`, format: "pdf" },
+    { label: `Download ${kind} Word (.docx)`, format: "docx" },
+  ];
+}
 
 const MIME: Record<ExportFormat, string> = {
   pdf: "application/pdf",
@@ -33,9 +38,14 @@ function slug(title: string): string {
 }
 
 async function renderFile(session: StorySession, option: ExportOption): Promise<{ blob: Blob; filename: string }> {
-  const final = canExportFinal(session);
-  const blueprint = buildBlueprint(session, { final, date: new Date() });
-  const filename = `${slug(blueprint.title)}-blueprint-${final ? "final" : "draft"}.${option.format}`;
+  const status = approvalStatus(session);
+  const final = status.state === "approved";
+  const blueprint = buildBlueprint(session, {
+    final,
+    date: new Date(status.state === "approved" ? status.approvedAt : Date.now()),
+    revision: status.revision,
+  });
+  const filename = `${slug(blueprint.title)}-blueprint-${final ? `approved-r${status.revision}` : "draft"}.${option.format}`;
   if (option.format === "pdf") {
     const { blueprintToPdf } = await import("@/lib/export/pdf");
     const bytes = await blueprintToPdf(blueprint);
@@ -46,20 +56,6 @@ async function renderFile(session: StorySession, option: ExportOption): Promise<
   return { blob: blob.type ? blob : new Blob([blob], { type: MIME.docx }), filename };
 }
 
-function download(blob: Blob, filename: string) {
-  const url = URL.createObjectURL(blob);
-  const link = document.createElement("a");
-  link.href = url;
-  link.download = filename;
-  link.rel = "noopener";
-  link.style.display = "none";
-  document.body.appendChild(link);
-  link.click();
-  link.remove();
-  // Revoking synchronously can cancel the download in Firefox and Safari.
-  window.setTimeout(() => URL.revokeObjectURL(url), 10_000);
-}
-
 export function ExportMenu({ session }: ExportMenuProps) {
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
@@ -68,6 +64,8 @@ export function ExportMenu({ session }: ExportMenuProps) {
   const triggerRef = useRef<HTMLButtonElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
   const menuId = useId();
+  const status = approvalStatus(session);
+  const options = optionsFor(status.state === "approved");
 
   const close = useCallback((restoreFocus: boolean) => {
     setOpen(false);
@@ -123,7 +121,7 @@ export function ExportMenu({ session }: ExportMenuProps) {
     setBusy(`Preparing ${option.label}…`);
     try {
       const { blob, filename } = await renderFile(session, option);
-      download(blob, filename);
+      downloadBlob(blob, filename);
     } catch {
       setError(`Couldn't create the ${option.label} file. Please try again.`);
     } finally {
@@ -155,7 +153,10 @@ export function ExportMenu({ session }: ExportMenuProps) {
           className={styles.menu}
           onKeyDown={onMenuKeyDown}
         >
-          {OPTIONS.map((option) => (
+          <p className={styles.note}>
+            {status.state === "approved" ? `Approved revision ${status.revision}` : "Draft — not approved yet. Use Review & approve for the final copy."}
+          </p>
+          {options.map((option) => (
             <button
               key={option.label}
               type="button"

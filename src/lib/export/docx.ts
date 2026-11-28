@@ -126,7 +126,7 @@ function blockToDocx(block: BlueprintBlock): (Paragraph | Table)[] {
 
 export function blueprintToDocx(bp: Blueprint): Document {
   const statusLine = [
-    bp.status === "Final" ? `Final blueprint, ${bp.dateLabel}` : `Draft blueprint, prepared ${bp.dateLabel}`,
+    bp.status === "Final" ? `Approved blueprint, ${bp.dateLabel}` : `Draft blueprint, prepared ${bp.dateLabel}`,
     bp.runtimeSeconds > 0 ? `Runtime about ${bp.runtimeLabel}` : "",
   ]
     .filter(Boolean)
@@ -144,7 +144,7 @@ export function blueprintToDocx(bp: Blueprint): Document {
 
   return new Document({
     title: xmlSafe(bp.title),
-    subject: `${bp.status} filmmaking blueprint`,
+    subject: `${bp.status === "Final" ? "Approved" : "Draft"} filmmaking blueprint`,
     creator: "AI Creative Studio",
     styles: {
       default: {

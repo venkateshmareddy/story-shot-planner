@@ -49,3 +49,4 @@ next-env.d.ts
 
 # project agent knowledge docs (kept local, not in git)
 /project-agent/
+docs/ux-review

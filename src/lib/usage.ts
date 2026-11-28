@@ -28,6 +28,17 @@ export type UsageRecord = {
   cachedTokens?: number;
   /** Part of inputTokens written to the prompt cache (billed at a premium). Absent when nothing was written. */
   cacheWriteTokens?: number;
+  /** When the app received the call's result, in ms since the epoch. Stamped on arrival; absent on older records. */
+  at?: number;
+  /** Which part of a multi-call action this was, e.g. the plan's outline or one scene. */
+  call?: "outline" | "scene" | "prewarm";
+  /** 1-based scene number for a scene call, as the outline numbered it. */
+  scene?: number;
+  /** Stable id of the scene or shot the call served; empty for project-wide calls. */
+  sceneId?: string;
+  shotId?: string;
+  /** Images the call processed. Absent when none. */
+  images?: number;
 };
 
 function count(value: unknown): number {
@@ -63,7 +74,12 @@ export function isUsageRecord(value: unknown): value is UsageRecord {
     typeof record.outputTokens === "number" &&
     typeof record.totalTokens === "number" &&
     (record.cachedTokens === undefined || typeof record.cachedTokens === "number") &&
-    (record.cacheWriteTokens === undefined || typeof record.cacheWriteTokens === "number")
+    (record.cacheWriteTokens === undefined || typeof record.cacheWriteTokens === "number") &&
+    (record.at === undefined || typeof record.at === "number") &&
+    (record.scene === undefined || typeof record.scene === "number") &&
+    (record.sceneId === undefined || typeof record.sceneId === "string") &&
+    (record.shotId === undefined || typeof record.shotId === "string") &&
+    (record.images === undefined || typeof record.images === "number")
   );
 }
 

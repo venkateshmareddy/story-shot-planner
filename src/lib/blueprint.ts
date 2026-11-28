@@ -65,7 +65,13 @@ export type Blueprint = {
   sections: BlueprintSection[];
 };
 
-export type BlueprintOptions = { final: boolean; date: Date };
+export type BlueprintOptions = {
+  /** True only for an approved revision. */
+  final: boolean;
+  date: Date;
+  /** Approved revision number, or the number of the draft in progress. */
+  revision?: number;
+};
 
 const MONTHS = [
   "January",
@@ -368,7 +374,9 @@ export function buildBlueprint(session: StorySession, options: BlueprintOptions)
     title: clean(plan?.title) || clean(session.title) || "Untitled project",
     status,
     dateLabel,
-    headerLabel: options.final ? `FINAL — ${dateLabel}` : "DRAFT",
+    headerLabel: options.final
+      ? `APPROVED${options.revision ? ` REVISION ${options.revision}` : ""} — ${dateLabel}`
+      : `DRAFT${options.revision ? ` — REVISION ${options.revision} NOT APPROVED` : ""}`,
     runtimeSeconds,
     runtimeLabel,
     hasPlan: plan !== null,

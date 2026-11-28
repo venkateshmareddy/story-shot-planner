@@ -84,8 +84,8 @@ export async function POST(request: Request) {
       return Response.json({ ...resolved, usage });
     }
 
-    const { plan, usage } = await runPlan(input, callModel, { signal: request.signal });
-    return Response.json({ ...plan, usage });
+    const { plan, usage, calls } = await runPlan(input, callModel, { signal: request.signal });
+    return Response.json({ ...plan, usage, calls });
   } catch (error) {
     if (error instanceof PlanGenerationError) {
       console.warn("Rejected model plan", { step: input.step, failure: error.failure, problem: error.detail });

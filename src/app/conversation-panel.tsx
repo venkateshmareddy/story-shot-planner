@@ -352,6 +352,7 @@ export function ConversationPanel({
   micError,
   voiceAdded,
   canGeneratePlan,
+  estimateNote,
   uploading,
   busyText,
   stopNotice,
@@ -384,6 +385,8 @@ export function ConversationPanel({
   /** Bumps each time a voice transcript lands in the box; 0 once the filmmaker edits or sends. */
   voiceAdded: number;
   canGeneratePlan: boolean;
+  /** Estimated token cost of creating the plan, with the budget left. */
+  estimateNote?: string;
   uploading: UploadingKind | null;
   busyText?: string;
   stopNotice: string;
@@ -528,6 +531,10 @@ export function ConversationPanel({
         )}
       </div>
 
+ {discovery && canGeneratePlan && estimateNote && (
+        <p className="muted estimate-note">{estimateNote}</p>
+      )}
+
       <div className="chat-log" role="log" aria-live="polite" aria-relevant="additions" aria-label="Conversation">
         {session.messages.length === 0 ? (
           showEmptyRetry ? (
@@ -643,6 +650,14 @@ export function ConversationPanel({
           </fieldset>
         )}
         {!discovery && (
+          <details className="review-tools">
+            <summary>Review tools</summary>
+            <ul className="muted review-tools-help">
+              <li><strong>Full review</strong>: a check of the whole plan for gaps and weak spots.</li>
+              <li><strong>Ask an expert</strong>: advice on one craft area, like camera or sound.</li>
+              <li><strong>Originality</strong>: compares your plan with existing films and shows.</li>
+              <li><strong>Engagement</strong>: an AI estimate of where attention may dip. It isn’t real audience data.</li>
+            </ul>
           <fieldset className="quick-actions quick-actions-refine">
             <legend className="sr-only">Ask a film expert</legend>
             <div className="refine-actions">
@@ -694,6 +709,7 @@ export function ConversationPanel({
               )}
             </div>
           </fieldset>
+          </details>
         )}
         <label className="sr-only" htmlFor="conversation-input">
           Message the creative director

@@ -226,7 +226,7 @@ test("final and draft differ in status and header date", () => {
   assert.equal(draft.headerLabel, "DRAFT");
   assert.equal(final.status, "Final");
   assert.equal(final.dateLabel, "27 November 2026");
-  assert.equal(final.headerLabel, "FINAL — 27 November 2026");
+  assert.equal(final.headerLabel, "APPROVED — 27 November 2026");
 });
 
 test("toWinAnsi maps arrows, keeps accents and drops emoji", () => {
