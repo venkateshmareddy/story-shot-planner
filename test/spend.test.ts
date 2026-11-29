@@ -45,10 +45,10 @@ test("a plan estimate grows with the story and a report estimate uses the projec
   assert.deepEqual(estimateTokens("engagement", withHistory), { low: 20000, high: 30000 });
 });
 
-test("the estimate line reports the budget left and warns when an action may exceed it", () => {
-  assert.match(estimateLine({ low: 10000, high: 40000 }, 100000, 80000), /20k left of your 100k-token budget, so this may go over/);
-  assert.match(estimateLine({ low: 1000, high: 2000 }, 100000, 0), /100k left/);
-  assert.match(estimateLine({ low: 1000, high: 2000 }, 1000, 5000), /over your 1k-token budget/);
+test("the estimate line shows only the estimated cost, never a budget or limit", () => {
+  const line = estimateLine({ low: 10000, high: 40000 });
+  assert.match(line, /^Estimated cost: about 10k–40k tokens\.$/);
+  assert.doesNotMatch(line, /budget|limit|left of/i);
 });
 
 test("project spend averages tokens per shot", () => {

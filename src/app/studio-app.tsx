@@ -1,9 +1,10 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
-import { ExportMenu } from "@/app/export-menu";
+import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { ExportMenu, type ExportMenuHandle } from "@/app/export-menu";
 import { ConversationPanel, type UploadingKind } from "./conversation-panel";
 import { EngagementPanel } from "./engagement-report";
+import { MilestoneMenu } from "./milestone-menu";
 import { OriginalityPanel } from "./originality-report";
 import { ReportConfirmDialog } from "./report-confirm-dialog";
 import { SettingsScreen, type SettingsSection } from "./settings-screen";
@@ -29,13 +30,25 @@ import {
 } from "@/lib/quick-actions";
 import { REPORT_CONFIRM_COPY, reportEntry, runConfirmedReport } from "@/lib/report-confirm";
 import { rollbackTurn, STOPPED_IMPORT_MESSAGE, STOPPED_MESSAGE, stoppedNotice } from "@/lib/request-stop";
-import { approvePlan, approvalStatus } from "@/lib/approval";
+import { approvePlan } from "@/lib/approval";
+import { type MilestoneId, milestoneProgress, stageIndexFor } from "@/lib/milestones";
 import { ensurePlanIds } from "@/lib/plan-ids";
-import { estimateLine, estimateTokens, sumTokens } from "@/lib/spend";
+import { estimateLine, estimateTokens } from "@/lib/spend";
 import { StageBar, StartScreen, type StartStory } from "@/app/start-screen";
 import { suggestTitle, UNTITLED_PROJECT } from "@/lib/title-suggestion";
 import { newId, planSignature, type ChatMessage, type StorySession } from "@/lib/session";
 import { checkSourceText, needsDigest, type SourceKind, type StorySource, storyForStep } from "@/lib/source-text";
+import {
+  type JumpItem,
+  milestoneAction,
+  OPEN_SCENE_EVENT,
+  questionJumpItems,
+  reachableStages,
+  sceneJumpItems,
+  type StageTarget,
+  stageTarget,
+} from "@/lib/stage-nav";
+import { JumpMenu } from "@/app/jump-menu";
 import {
   approveFact,
   contextReadiness,
@@ -78,16 +91,23 @@ import {
   sourceNote,
   tooLongForChatMessage,
 } from "@/lib/upload";
+import { exportBlock, InvalidFieldsContext, useInvalidFields } from "@/lib/use-invalid-fields";
 import { useSessions } from "@/lib/use-sessions";
-import { useTokenBudget } from "@/lib/use-token-budget";
 import type { UsageRecord } from "@/lib/usage";
 import { voiceAddedAfter } from "@/lib/voice-ui";
 
 const COMPOSER_FIELD_ID = "conversation-input";
+const REDUCED_MOTION = "(prefers-reduced-motion: reduce)";
+
+function revealElement(ids: readonly string[]) {
+  const target = ids.map((id) => document.getElementById(id)).find((element) => element !== null);
+  if (!target) return;
+  target.scrollIntoView({ behavior: window.matchMedia(REDUCED_MOTION).matches ? "auto" : "smooth", block: "start" });
+  target.focus({ preventScroll: true });
+}
 
 export function StudioApp() {
   const store = useSessions();
-  const { budget, setBudget } = useTokenBudget();
   const { active } = store;
 
   const [view, setView] = useState<"chat" | "settings">("chat");
@@ -119,6 +139,9 @@ export function StudioApp() {
   const requestControllersRef = useRef(new Map<number, AbortController>());
   const uploadControllersRef = useRef(new Set<AbortController>());
   const exploreButtonRef = useRef<HTMLButtonElement>(null);
+  const exportMenuRef = useRef<ExportMenuHandle>(null);
+  const invalidFields = useInvalidFields();
+  const exportBlocked = useMemo(() => exportBlock(invalidFields.fields), [invalidFields.fields]);
   const [mobileTab, setMobileTab] = useState<"chat" | "plan">("chat");
   const refocusExploreRef = useRef(false);
   const micTranscriptionsRef = useRef(0);
@@ -670,9 +693,12 @@ export function StudioApp() {
   }
 
   function editAnswer(messageId: string, value: string): boolean {
-    if (!active || busy || active.phase !== "discovery") return false;
-    if (!withEditedAnswer(active, messageId, value)) return false;
-    store.update(active.id, (current) => withEditedAnswer(current, messageId, value) ?? current);
+    if (!active || busy) return false;
+    const discovery = active.phase === "discovery";
+    const options = { retractFacts: discovery };
+    if (!withEditedAnswer(active, messageId, value, options)) return false;
+    store.update(active.id, (current) => withEditedAnswer(current, messageId, value, options) ?? current);
+    if (!discovery) showStopped(active.id, "Saved. Your shot plan won’t change until you ask for changes.");
     return true;
   }
 
@@ -692,7 +718,7 @@ export function StudioApp() {
   }
 
   function withEstimate(copy: { title: string; text: string; option?: { label: string; note: string } }, report: "originality" | "engagement", session: StorySession) {
-    return { ...copy, text: `${copy.text} ${estimateLine(estimateTokens(report, session), budget, usedTokens)}` };
+    return { ...copy, text: `${copy.text} ${estimateLine(estimateTokens(report, session))}` };
   }
 
   function approveCurrentPlan(acceptedIds: string[]): string {
@@ -907,6 +933,50 @@ export function StudioApp() {
     });
   }
 
+  // Runs after the mobile tab switch has rendered, so the target is visible and focusable.
+  function revealStage(target: StageTarget) {
+    setMobileTab(target.tab);
+    window.requestAnimationFrame(() => revealElement(target.ids));
+  }
+
+  function jumpTo(item: JumpItem, tab: "chat" | "plan") {
+    if (tab === "plan") window.dispatchEvent(new CustomEvent(OPEN_SCENE_EVENT, { detail: Number(item.id.replace("scene-", "")) }));
+    revealStage({ tab, ids: item.targetIds });
+  }
+
+  function goToStage(index: number) {
+    if (active) revealStage(stageTarget(index, active));
+  }
+
+  function stepMenusFor(session: StorySession) {
+    const questions = questionJumpItems(session);
+    const scenes = sceneJumpItems(session.plan);
+    const menus: Partial<Record<number, (content: ReactNode) => ReactNode>> = {};
+    if (questions.length) {
+      menus[1] = (content) => <JumpMenu content={content} label="Questions" items={questions} onSelect={(item) => jumpTo(item, "chat")} />;
+    }
+    if (scenes.length) {
+      menus[2] = (content) => <JumpMenu content={content} label="Scenes" items={scenes} onSelect={(item) => jumpTo(item, "plan")} />;
+    }
+    return menus;
+  }
+
+  function selectMilestone(id: MilestoneId) {
+    const action = milestoneAction(id);
+    if (action.kind === "export") {
+      exportMenuRef.current?.open();
+    } else if (action.kind === "report") {
+      setMobileTab("chat");
+      openReportPanel(action.report);
+    } else {
+      revealStage(action.target);
+    }
+  }
+
+  function markExported(id: string, at: number) {
+    store.update(id, (current) => ({ ...current, exportedAt: at }));
+  }
+
   function startNewChat() {
     setCreating(true);
     setExploring(false);
@@ -940,17 +1010,30 @@ export function StudioApp() {
     else if (hasPlan && !tabState.current.plan) setMobileTab("plan");
     tabState.current = { id, plan: hasPlan };
   }, [active?.id, hasPlan]);
-  const usedTokens = sumTokens(store.sessions.flatMap((session) => session.usage));
-  const stageIndex = !active ? 0 : active.plan ? (approvalStatus(active).state === "approved" ? 3 : 2) : active.source || active.answered.length > 0 ? 1 : 0;
+  const activePlan = active?.plan ?? null;
+  const activeApproval = active?.approval;
+  const activeOriginality = active?.originality;
+  const activeEngagement = active?.engagement;
+  const activeExportedAt = active?.exportedAt;
+  const milestones = useMemo(
+    () =>
+      milestoneProgress({
+        plan: activePlan,
+        approval: activeApproval,
+        originality: activeOriginality,
+        engagement: activeEngagement,
+        exportedAt: activeExportedAt,
+      }),
+    [activePlan, activeApproval, activeOriginality, activeEngagement, activeExportedAt],
+  );
+  const stageIndex = active ? stageIndexFor(active, milestones.latest) : 0;
 
   if (view === "settings") {
     return (
       <SettingsScreen
         section={settingsSection}
         sessions={store.sessions}
-        budget={budget}
         onSection={setSettingsSection}
-        onBudgetChange={setBudget}
         onClearAll={store.clearAll}
         onBack={() => setView("chat")}
       />
@@ -958,6 +1041,7 @@ export function StudioApp() {
   }
 
   return (
+    <InvalidFieldsContext value={invalidFields.registry}>
     <div className={`app-shell${sidebarOpen ? "" : " sidebar-collapsed"}`}>
       {sidebarOpen && (
         // biome-ignore lint/a11y/noStaticElementInteractions: backdrop click-to-close is a convenience; all controls remain keyboard-reachable.
@@ -997,7 +1081,7 @@ export function StudioApp() {
           <span className="app-topbar-title">
             {creating ? "New project" : active?.title ?? "Story Studio"}
           </span>
-          {!creating && active && <ExportMenu session={active} />}
+          {!creating && active && <ExportMenu ref={exportMenuRef} session={active} onExported={markExported} blocked={exportBlocked} />}
         </div>
 
         {store.storageWarning && (
@@ -1022,8 +1106,24 @@ export function StudioApp() {
           <div className="stage-row">
             <StageBar
               current={stageIndex}
-              reachable={active.plan ? [0, 1, 2] : [0, 1]}
-              onSelect={(index) => setMobileTab(index >= 2 ? "plan" : "chat")}
+              reachable={reachableStages(stageIndex, Boolean(active.plan))}
+              onSelect={goToStage}
+              stepMenus={stepMenusFor(active)}
+              lastStep={
+                active.plan
+                  ? {
+                      label: milestones.label,
+                      render: (content) => (
+                        <MilestoneMenu
+                          content={content}
+                          label={milestones.label}
+                          entries={milestones.entries}
+                          onSelect={selectMilestone}
+                        />
+                      ),
+                    }
+                  : undefined
+              }
             />
             <nav className="mobile-tabs" aria-label="Workspace view">
               <button type="button" className="mobile-tab" aria-pressed={mobileTab === "chat"} onClick={() => setMobileTab("chat")}>
@@ -1044,7 +1144,7 @@ export function StudioApp() {
               voiceError={voiceError}
               micError={micError}
               voiceAdded={voiceAdded}
-              estimateNote={estimateLine(estimateTokens("plan", active), budget, usedTokens)}
+              estimateNote={estimateLine(estimateTokens("plan", active))}
               canGeneratePlan={
                 active.phase === "discovery" &&
                 (active.answered.length >= 1 || contextReadiness(active.context ?? EMPTY_CONTEXT).ready)
@@ -1129,5 +1229,6 @@ export function StudioApp() {
         ) : null}
       </main>
     </div>
+    </InvalidFieldsContext>
   );
 }

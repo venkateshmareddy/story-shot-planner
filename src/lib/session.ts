@@ -78,6 +78,8 @@ export type StorySession = {
   engagement?: SessionEngagement;
   /** The latest approved revision of the plan. Optional so older sessions still load. */
   approval?: PlanApproval;
+  /** When a blueprint (PDF or Word, draft or final) was last downloaded. Optional so older sessions still load. */
+  exportedAt?: number;
 };
 
 export type PersistedSessions = {
@@ -192,6 +194,14 @@ function withValidOriginality(session: StorySession): StorySession {
   return rest;
 }
 
+/** Keep the session even if its saved export time is malformed; drop only the time. */
+function withValidExportedAt(session: StorySession): StorySession {
+  const value: unknown = session.exportedAt;
+  if (value === undefined || (typeof value === "number" && Number.isFinite(value) && value > 0)) return session;
+  const { exportedAt: _dropped, ...rest } = session;
+  return rest;
+}
+
 function withValidSource(session: StorySession): StorySession {
   if (session.source === undefined || isStorySource(session.source)) return session;
   const { source: _dropped, ...rest } = session;
@@ -252,7 +262,7 @@ export function parseSessions(raw: string | null): PersistedSessions {
     if (!parsed || typeof parsed !== "object") return empty;
     const record = parsed as Record<string, unknown>;
     if (record.version !== SESSIONS_STORAGE_VERSION || !Array.isArray(record.sessions)) return empty;
-    const sessions = record.sessions.filter(isStorySession).map(withValidSource).map(withValidOriginality).map(withValidEngagement).map(withValidApproval).map((session) => withStablePlanIds(session));
+    const sessions = record.sessions.filter(isStorySession).map(withValidSource).map(withValidOriginality).map(withValidEngagement).map(withValidApproval).map(withValidExportedAt).map((session) => withStablePlanIds(session));
     const activeId = typeof record.activeId === "string" && sessions.some((s) => s.id === record.activeId)
       ? record.activeId
       : (sessions[0]?.id ?? null);

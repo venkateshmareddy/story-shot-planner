@@ -53,6 +53,11 @@ export function routeLongText(input: {
   return fits ? "composer" : "source";
 }
 
+/** The opening words of the chat note for an imported story; also used to find that note later. */
+export function sourceNoteLead(source: Pick<StorySource, "name" | "kind">): string {
+  return `I've ${source.kind === "audio" ? "transcribed" : "read"} “${source.name}”`;
+}
+
 export function sourceNote(
   source: Pick<StorySource, "name" | "kind" | "characters" | "pages" | "digest">,
   options: { replaced?: string; digestFailed?: boolean } = {},
@@ -63,9 +68,8 @@ export function sourceNote(
   ]
     .filter(Boolean)
     .join(", ");
-  const verb = source.kind === "audio" ? "transcribed" : "read";
   return [
-    `I've ${verb} “${source.name}” (${size}).`,
+    `${sourceNoteLead(source)} (${size}).`,
     options.digestFailed
       ? "It's long and I couldn't make the condensed version I need for questions, so I can't use it until you import it again."
       : "I'll use the whole story and only ask about what's missing.",

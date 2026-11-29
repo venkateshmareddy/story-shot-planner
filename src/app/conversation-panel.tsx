@@ -21,6 +21,7 @@ import {
 } from "@/lib/quick-actions";
 import { MAX_ANSWER_CHARACTERS, MAX_CHAT_MESSAGE_CHARACTERS } from "@/lib/story-input";
 import type { ChatMessage, StorySession } from "@/lib/session";
+import { messageElementId, STAGE_TARGET_IDS } from "@/lib/stage-nav";
 import type { ShotPlan } from "@/lib/story-planning";
 import {
   composerVoiceStage,
@@ -249,12 +250,15 @@ function UserBubble({
   busy,
   edited,
   onSave,
+  onReuse,
 }: {
   message: ChatMessage;
   canEdit: boolean;
   busy: boolean;
   edited: boolean;
   onSave: (text: string) => boolean;
+  /** For a chat request: put its text back in the message box to change and send again. */
+  onReuse?: () => void;
 }) {
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState("");
@@ -287,7 +291,7 @@ function UserBubble({
 
   if (open) {
     return (
-      <div className="chat-bubble chat-user chat-user-editing">
+      <div className="chat-bubble chat-user chat-user-editing" id={messageElementId(message.id)} tabIndex={-1}>
         <label className="chat-edit-label" htmlFor={fieldId}>
           Edit your answer
         </label>
@@ -313,21 +317,25 @@ function UserBubble({
   }
 
   return (
-    <div className="chat-bubble chat-user">
+    <div className="chat-bubble chat-user" id={messageElementId(message.id)} tabIndex={-1}>
       <p>{message.text}</p>
       {edited && (
         <div className="chat-user-meta">
           <span className="chat-edited">edited</span>
         </div>
       )}
-      {canEdit && !busy && (
+      {(canEdit || onReuse) && !busy && (
         <button
           ref={editButtonRef}
           className="chat-edit-btn"
           type="button"
-          aria-label="Edit this answer"
-          title="Edit this answer"
+          aria-label={canEdit ? "Edit this answer" : "Edit and send again"}
+          title={canEdit ? "Edit this answer" : "Edit and send again"}
           onClick={() => {
+            if (!canEdit) {
+              onReuse?.();
+              return;
+            }
             setDraft(message.text);
             setEditing(true);
           }}
@@ -385,7 +393,7 @@ export function ConversationPanel({
   /** Bumps each time a voice transcript lands in the box; 0 once the filmmaker edits or sends. */
   voiceAdded: number;
   canGeneratePlan: boolean;
-  /** Estimated token cost of creating the plan, with the budget left. */
+  /** Estimated token cost of creating the plan. */
   estimateNote?: string;
   uploading: UploadingKind | null;
   busyText?: string;
@@ -495,6 +503,17 @@ export function ConversationPanel({
     discovery && session.pendingQuestion && !busy && latestAgent?.options?.length ? latestAgent.id : null;
   const reportActions = REPORT_ACTIONS.filter((action) => showReportAction(action.id, session));
 
+  function reuseMessage(text: string) {
+    const next = input.trim() ? `${input.trimEnd()}\n${text}` : text;
+    onInput(next);
+    requestAnimationFrame(() => {
+      const field = inputRef.current;
+      if (!field) return;
+      field.focus();
+      field.setSelectionRange(field.value.length, field.value.length);
+    });
+  }
+
   function saveAnswer(messageId: string, text: string): boolean {
     const saved = onEditAnswer(messageId, text);
     if (saved) setEditedIds((previous) => new Set(previous).add(messageId));
@@ -535,7 +554,15 @@ export function ConversationPanel({
         <p className="muted estimate-note">{estimateNote}</p>
       )}
 
-      <div className="chat-log" role="log" aria-live="polite" aria-relevant="additions" aria-label="Conversation">
+      <div
+        className="chat-log"
+        id={STAGE_TARGET_IDS.chat}
+        tabIndex={-1}
+        role="log"
+        aria-live="polite"
+        aria-relevant="additions"
+        aria-label="Conversation"
+      >
         {session.messages.length === 0 ? (
           showEmptyRetry ? (
             <div className="chat-empty">
@@ -553,13 +580,14 @@ export function ConversationPanel({
               <UserBubble
                 key={message.id}
                 message={message}
-                canEdit={discovery && message.answerIndex !== undefined}
+                canEdit={message.answerIndex !== undefined}
                 busy={busy}
                 edited={editedIds.has(message.id)}
                 onSave={(text) => saveAnswer(message.id, text)}
+                onReuse={discovery || message.answerIndex !== undefined ? undefined : () => reuseMessage(message.text)}
               />
             ) : (
-              <div className="chat-bubble chat-agent" key={message.id}>
+              <div className="chat-bubble chat-agent" key={message.id} id={messageElementId(message.id)} tabIndex={-1}>
                 {message.specialists && message.specialists.length > 0 && (
                   <p className="chat-consulted">Advice from: {message.specialists.map(specialistLabel).join(" · ")}</p>
                 )}

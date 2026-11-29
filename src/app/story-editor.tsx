@@ -10,13 +10,15 @@ import {
   openLooksLine,
 } from "@/lib/look-and-feel";
 import { ApprovalBadge, ApprovalDialog } from "@/app/approval-panel";
-import { Field } from "@/app/editor-field";
+import { Field, SecondsField } from "@/app/editor-field";
+import { shotCode } from "@/lib/plan-diff";
 import { ShotWorkspace } from "@/app/shot-workspace";
 import { WhyShot } from "@/app/why-shot";
 import { projectSpend, spendLine } from "@/lib/spend";
 import { approvalStatus, findReviewIssues, type ReviewIssue } from "@/lib/approval";
 import type { StorySession } from "@/lib/session";
 import type { StorySource } from "@/lib/source-text";
+import { OPEN_SCENE_EVENT, STAGE_TARGET_IDS, sceneElementId } from "@/lib/stage-nav";
 import {
   categoryOf,
   type ContextFact,
@@ -107,6 +109,21 @@ export function StoryEditor({
   const [editing, setEditing] = useState<Set<string>>(new Set());
   const [collapsed, setCollapsed] = useState<Set<number>>(new Set());
   const [reviewing, setReviewing] = useState(false);
+
+  useEffect(() => {
+    const unfold = (event: Event) => {
+      const index = (event as CustomEvent<number>).detail;
+      if (!Number.isInteger(index)) return;
+      setCollapsed((previous) => {
+        if (!previous.has(index)) return previous;
+        const next = new Set(previous);
+        next.delete(index);
+        return next;
+      });
+    };
+    window.addEventListener(OPEN_SCENE_EVENT, unfold);
+    return () => window.removeEventListener(OPEN_SCENE_EVENT, unfold);
+  }, []);
   const [activeSceneId, setActiveSceneId] = useState<string | undefined>(undefined);
   const [selectedShotId, setSelectedShotId] = useState<string | undefined>(undefined);
   const status = approvalStatus(session);
@@ -225,9 +242,17 @@ export function StoryEditor({
       <header className="editor-head editor-doc-head">
         <p className="muted studio-eyebrow">Shot planner</p>
         <div className="editor-title-row">
-          <h2 className="studio-title editor-doc-title">{session.title || "Untitled project"}</h2>
+          <h2 className="studio-title editor-doc-title" id={STAGE_TARGET_IDS.plan} tabIndex={-1}>
+            {session.title || "Untitled project"}
+          </h2>
           <ApprovalBadge status={status} />
-          <button type="button" className="button secondary approval-open" disabled={busy} onClick={() => setReviewing(true)}>
+          <button
+            type="button"
+            className="button secondary approval-open"
+            id={STAGE_TARGET_IDS.approval}
+            disabled={busy}
+            onClick={() => setReviewing(true)}
+          >
             Review &amp; approve
           </button>
         </div>
@@ -328,7 +353,7 @@ export function StoryEditor({
             const sceneEditing = isEditing(key);
             return (
               // biome-ignore lint/suspicious/noArrayIndexKey: Scenes are edited in place by position.
-              <section className="studio-scene" key={sceneIndex} id={scene.id ? `scene-${scene.id}` : undefined} tabIndex={-1}>
+              <section className="studio-scene" key={sceneIndex} id={sceneElementId(scene as { id?: string }, sceneIndex)} tabIndex={-1}>
                 <div className="scene-bar">
                   <button
                     className="scene-toggle"
@@ -902,13 +927,11 @@ function SceneEdit({
             </div>
             <Field label="What happens" value={shot.action} multiline onChange={(v) => onEditPlan((p) => { p.scenes[sceneIndex].shots[shotIndex].action = v; })} />
             <div className="editor-row">
-              <Field
+              <SecondsField
                 label="Length (seconds)"
-                value={String(shot.seconds)}
-                onChange={(v) => onEditPlan((p) => {
-                  const n = Number.parseFloat(v);
-                  p.scenes[sceneIndex].shots[shotIndex].seconds = Number.isFinite(n) && n > 0 ? n : p.scenes[sceneIndex].shots[shotIndex].seconds;
-                })}
+                name={shotCode(sceneIndex, shotIndex)}
+                value={shot.seconds}
+                onChange={(seconds) => onEditPlan((p) => { p.scenes[sceneIndex].shots[shotIndex].seconds = seconds; })}
               />
               <Field label="Shot size (how close)" value={shot.framing} onChange={(v) => onEditPlan((p) => { p.scenes[sceneIndex].shots[shotIndex].framing = v; })} />
             </div>

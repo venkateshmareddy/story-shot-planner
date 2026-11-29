@@ -1,6 +1,6 @@
 "use client";
 
-import { Field } from "@/app/editor-field";
+import { Field, SecondsField } from "@/app/editor-field";
 import { WhyShot } from "@/app/why-shot";
 import type { ReviewIssue } from "@/lib/approval";
 import { DialogueCompare } from "@/app/approval-panel";
@@ -141,15 +141,11 @@ export function ShotWorkspace({ session, plan, issues, activeSceneId, selectedSh
             </h3>
             <Field label="What happens" value={shot.action} multiline onChange={(value) => editShot((target) => { target.action = value; })} />
             <div className="editor-row">
-              <Field
+              <SecondsField
                 label="Length (seconds)"
-                value={String(shot.seconds)}
-                onChange={(value) =>
-                  editShot((target) => {
-                    const parsed = Number.parseFloat(value);
-                    if (Number.isFinite(parsed) && parsed > 0) target.seconds = parsed;
-                  })
-                }
+                name={shotCode(sceneIndex, shotIndex)}
+                value={shot.seconds}
+                onChange={(seconds) => editShot((target) => { target.seconds = seconds; })}
               />
               <Field label="Shot size (how close the camera is)" value={shot.framing} onChange={(value) => editShot((target) => { target.framing = value; })} />
             </div>

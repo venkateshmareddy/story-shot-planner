@@ -89,7 +89,7 @@ export function ModelsSection() {
         results={checks.story ?? NO_RESULTS}
         notes={[
           `Check models sends one tiny request to each model (up to ${MAX_CHECK_MODELS}), one at a time, and uses a few tokens each.`,
-          "Costs and limits come from your OpenAI account.",
+          "Costs come from your OpenAI account.",
           "The Token usage page shows which model answered each request.",
         ]}
       />

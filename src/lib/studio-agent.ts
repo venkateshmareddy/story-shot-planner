@@ -201,7 +201,12 @@ export function withSessionContext(session: StorySession, change: (context: Stor
  * Rewrite an earlier answer without a model call. The filmmaker facts taken from it are retracted so the next
  * turn re-reads the new wording. Null when the message isn't an editable answer or the text is empty.
  */
-export function withEditedAnswer(session: StorySession, messageId: string, value: string): StorySession | null {
+export function withEditedAnswer(
+  session: StorySession,
+  messageId: string,
+  value: string,
+  { retractFacts = true }: { retractFacts?: boolean } = {},
+): StorySession | null {
   const text = value.trim().slice(0, MAX_ANSWER_CHARACTERS);
   if (!text) return null;
   const index = session.messages.find((message) => message.id === messageId)?.answerIndex;
@@ -212,7 +217,7 @@ export function withEditedAnswer(session: StorySession, messageId: string, value
     answered: session.answered.map((item, position) => (position === index ? { ...item, answer } : item)),
     messages: session.messages.map((message) => (message.id === messageId ? { ...message, text } : message)),
   };
-  return withSessionContext(edited, (context) => retractAnswerFacts(context, index));
+  return retractFacts ? withSessionContext(edited, (context) => retractAnswerFacts(context, index)) : edited;
 }
 
 /** The imported story (or its digest) under its heading, for the creative team; omitted when it can't be sent whole. */

@@ -67,13 +67,9 @@ export function sumTokens(records: readonly UsageRecord[]): number {
   return records.reduce((sum, record) => sum + record.totalTokens, 0);
 }
 
-/** The text shown where a paid action starts: the estimate, and what is left of the creator's token budget. */
-export function estimateLine(estimate: TokenEstimate, budget: number, usedTokens: number): string {
-  const base = `Estimated cost: ${formatEstimate(estimate)}.`;
-  if (budget <= 0) return base;
-  const left = budget - usedTokens;
-  if (left <= 0) return `${base} You are over your ${formatTokens(budget)}-token budget.`;
-  return `${base} ${formatTokens(left)} left of your ${formatTokens(budget)}-token budget${estimate.high > left ? ", so this may go over" : ""}.`;
+/** The text shown where a paid action starts: the estimated cost only. */
+export function estimateLine(estimate: TokenEstimate): string {
+  return `Estimated cost: ${formatEstimate(estimate)}.`;
 }
 
 export type ProjectSpend = { tokens: number; calls: number; shots: number; tokensPerShot: number | null; usd: number | null };

@@ -718,20 +718,6 @@ textarea.editor-input { resize: vertical; }
 .usage-by-session { margin: 1.75rem 0 .5rem; }
 .usage-note { margin-top: 1rem; }
 
-/* Token budget meter */
-.budget-meter { margin: 1.75rem 0 0; max-width: 42rem; }
-.budget-empty { margin: 1.5rem 0 0; }
-.budget-meter-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: .5rem; margin-bottom: .45rem; }
-.budget-meter-figure { font-variant-numeric: tabular-nums; color: var(--muted); font-size: .9rem; }
-.budget-track { height: .7rem; border-radius: 999px; background: var(--background); border: 1px solid var(--line); overflow: hidden; }
-.budget-fill { height: 100%; border-radius: 999px; background: var(--accent); transition: width .35s ease; }
-@media (prefers-reduced-motion: reduce) { .budget-fill { transition: none; } }
-.budget-fill.budget-warn { background: var(--warn); }
-.budget-fill.budget-over { background: var(--danger); }
-.budget-note { margin: .45rem 0 0; font-size: .85rem; font-weight: 650; }
-.budget-note-warn { color: var(--warn); }
-.budget-note-over { color: var(--danger); }
-
 /* Settings screen: ChatGPT-style focused two-pane (section nav + content) */
 .settings-screen {
   display: grid;
@@ -1698,3 +1684,29 @@ textarea.editor-input { resize: vertical; }
 .review-tools { margin-bottom: .5rem; }
 .review-tools > summary { cursor: pointer; font-weight: 650; min-height: 2.75rem; display: flex; align-items: center; color: var(--accent); }
 .review-tools-help { margin: 0 0 .6rem; padding-left: 1.1rem; font-size: .85rem; display: grid; gap: .2rem; }
+
+/* Stage navigation and milestone checklist */
+#shot-plan-top, #plan-approval { scroll-margin-top: 4rem; }
+.stage-link:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: .4rem; }
+.stage-item[aria-current="step"] .stage-link { color: var(--ink); }
+.stage-item[data-later="true"] .stage-link { color: var(--muted); }
+.milestone-menu { display: inline-flex; }
+.milestone-trigger[aria-expanded="true"] .action-menu-chevron { transform: rotate(180deg); }
+.milestone-list { width: min(19rem, calc(100vw - 1rem)); }
+.milestone-item { grid-template-columns: 1.1rem minmax(0, 1fr); column-gap: .45rem; align-items: start; }
+.milestone-mark { color: var(--muted); font-weight: 700; line-height: 1.35; }
+.milestone-item[data-done="true"] .milestone-mark { color: var(--ok); }
+.milestone-text { display: grid; gap: .05rem; min-width: 0; }
+.milestone-stale { color: var(--muted); font-style: italic; }
+.chat-bubble:focus-visible, .chat-log:focus-visible, #shot-plan-top:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+/* Inline validation hint under an editor field */
+.editor-field-hint { margin: .3rem 0 0; font-size: .8rem; color: var(--danger); }
+.editor-input[aria-invalid="true"] { border-color: var(--danger); }
+
+/* Milestone hover card: only finished steps, the latest marked as now */
+.milestone-item[data-current] { background: var(--highlight); }
+.milestone-item[data-current] .milestone-mark { color: var(--accent); }
+.milestone-now { font-weight: 600; color: var(--muted); }
+.jump-list { width: min(26rem, calc(100vw - 1rem)); scrollbar-gutter: stable; }
+.jump-item .action-menu-item-description { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

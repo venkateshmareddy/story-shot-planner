@@ -2,13 +2,7 @@
 
 import { enabledFormats, FORMAT_REGISTRY, getFormatProfile } from "@/lib/formats";
 
-export function PreferencesSection({
-  budget,
-  onBudgetChange,
-}: {
-  budget: number;
-  onBudgetChange: (value: number) => void;
-}) {
+export function PreferencesSection() {
   const active = getFormatProfile(enabledFormats()[0]);
 
   return (
@@ -19,26 +13,6 @@ export function PreferencesSection({
         </h2>
         <p className="muted">Settings that change how the studio plans and tracks your projects.</p>
       </header>
-
-      <div className="settings-card">
-        <h3 className="editor-section-head">Token budget</h3>
-        <p className="muted">
-          A soft limit for total tokens across all sessions. The Token usage page shows progress toward it and warns as
-          you get close. Set 0 for no limit.
-        </p>
-        <label className="editor-field-label" htmlFor="token-budget">
-          Budget (tokens)
-        </label>
-        <input
-          id="token-budget"
-          className="editor-input settings-input"
-          type="number"
-          min={0}
-          step={1000}
-          value={budget}
-          onChange={(event) => onBudgetChange(Number.parseInt(event.target.value, 10) || 0)}
-        />
-      </div>
 
       <div className="settings-card">
         <h3 className="editor-section-head">Format (Phase 1)</h3>

@@ -10,6 +10,11 @@
   padding: .4rem .9rem;
 }
 
+.trigger[data-blocked="true"] {
+  opacity: .55;
+  cursor: not-allowed;
+}
+
 .menu {
   position: absolute;
   top: calc(100% + .35rem);

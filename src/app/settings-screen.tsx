@@ -17,17 +17,13 @@ const NAV: { id: SettingsSection; label: string }[] = [
 export function SettingsScreen({
   section,
   sessions,
-  budget,
   onSection,
-  onBudgetChange,
   onClearAll,
   onBack,
 }: {
   section: SettingsSection;
   sessions: StorySession[];
-  budget: number;
   onSection: (section: SettingsSection) => void;
-  onBudgetChange: (value: number) => void;
   onClearAll: () => void;
   onBack: () => void;
 }) {
@@ -56,9 +52,9 @@ export function SettingsScreen({
 
       <div className="settings-content">
         {section === "usage" ? (
-          <UsageView sessions={sessions} budget={budget} />
+          <UsageView sessions={sessions} />
         ) : section === "preferences" ? (
-          <PreferencesSection budget={budget} onBudgetChange={onBudgetChange} />
+          <PreferencesSection />
         ) : section === "models" ? (
           <ModelsSection />
         ) : (

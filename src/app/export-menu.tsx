@@ -1,6 +1,6 @@
 "use client";
 
-import { type KeyboardEvent, useCallback, useEffect, useId, useRef, useState } from "react";
+import { type KeyboardEvent, type Ref, useCallback, useEffect, useId, useImperativeHandle, useRef, useState } from "react";
 import { approvalStatus } from "@/lib/approval";
 import { buildBlueprint } from "@/lib/blueprint";
 import { downloadBlob } from "@/lib/download-file";
@@ -23,7 +23,16 @@ const MIME: Record<ExportFormat, string> = {
   docx: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
 };
 
-export type ExportMenuProps = { session: StorySession };
+export type ExportMenuHandle = { open: () => void };
+
+export type ExportMenuProps = {
+  session: StorySession;
+  /** Called after a file was created and handed to the browser to download. */
+  onExported?: (sessionId: string, at: number) => void;
+  /** Set while an edit can't be saved (e.g. an empty shot length): no download, show why and go to that field. */
+  blocked?: { fieldId: string; message: string } | null;
+  ref?: Ref<ExportMenuHandle>;
+};
 
 function slug(title: string): string {
   const value = title
@@ -56,16 +65,45 @@ async function renderFile(session: StorySession, option: ExportOption): Promise<
   return { blob: blob.type ? blob : new Blob([blob], { type: MIME.docx }), filename };
 }
 
-export function ExportMenu({ session }: ExportMenuProps) {
+export function ExportMenu({ session, onExported, blocked = null, ref }: ExportMenuProps) {
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [showBlocked, setShowBlocked] = useState(false);
+  const blockedNotice = showBlocked ? (blocked?.message ?? null) : null;
+
+  useEffect(() => {
+    if (blocked) return;
+    setShowBlocked(false);
+  }, [blocked]);
+
+  useEffect(() => {
+    if (blocked && open) setOpen(false);
+  }, [blocked, open]);
+
+  const tryOpen = useCallback(() => {
+    if (busy !== null) return;
+    if (blocked) {
+      setShowBlocked(true);
+      document.getElementById(blocked.fieldId)?.focus();
+      return;
+    }
+    setOpen(true);
+  }, [busy, blocked]);
   const rootRef = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
   const menuId = useId();
   const status = approvalStatus(session);
   const options = optionsFor(status.state === "approved");
+
+  useImperativeHandle(
+    ref,
+    () => ({
+      open: tryOpen,
+    }),
+    [tryOpen],
+  );
 
   const close = useCallback((restoreFocus: boolean) => {
     setOpen(false);
@@ -115,13 +153,15 @@ export function ExportMenu({ session }: ExportMenuProps) {
   };
 
   const runExport = async (option: ExportOption) => {
-    if (busy) return;
+    if (busy || blocked) return;
     close(true);
     setError(null);
     setBusy(`Preparing ${option.label}…`);
+    const sessionId = session.id;
     try {
       const { blob, filename } = await renderFile(session, option);
       downloadBlob(blob, filename);
+      onExported?.(sessionId, Date.now());
     } catch {
       setError(`Couldn't create the ${option.label} file. Please try again.`);
     } finally {
@@ -140,7 +180,9 @@ export function ExportMenu({ session }: ExportMenuProps) {
         aria-controls={open ? menuId : undefined}
         aria-label="Export the filmmaking blueprint"
         disabled={busy !== null}
-        onClick={() => (open ? close(false) : setOpen(true))}
+        aria-disabled={blocked ? true : undefined}
+        data-blocked={blocked ? "true" : undefined}
+        onClick={() => (open ? close(false) : tryOpen())}
       >
         {busy ? "Exporting…" : "Export"}
       </button>
@@ -172,9 +214,9 @@ export function ExportMenu({ session }: ExportMenuProps) {
       <p role="status" className={styles.status}>
         {busy ?? ""}
       </p>
-      {error && (
+      {(blockedNotice ?? error) && (
         <p role="alert" className={styles.error}>
-          {error}
+          {blockedNotice ?? error}
         </p>
       )}
     </div>

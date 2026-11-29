@@ -1,6 +1,6 @@
 "use client";
 
-import { type ChangeEvent, type FormEvent, type RefObject, useId, useRef, useState } from "react";
+import { type ChangeEvent, type FormEvent, type ReactNode, type RefObject, useId, useRef, useState } from "react";
 import { MAX_SOURCE_CHARACTERS, type SourceKind } from "@/lib/source-text";
 import { importDocument } from "@/lib/studio-agent";
 import { formatTokens } from "@/lib/spend";
@@ -25,22 +25,36 @@ export type StageBarProps = {
   /** Stages the creator can jump back to. Others render as plain text. */
   reachable?: readonly number[];
   onSelect?: (index: number) => void;
+  /** Replaces the last step's label; `render` wraps the step's dot and label, e.g. in a menu trigger. */
+  lastStep?: { label: string; render?: (content: ReactNode) => ReactNode };
+  /** Wraps a reachable step's dot and label, e.g. in a jump list (Questions, Shot plan). */
+  stepMenus?: Partial<Record<number, (content: ReactNode) => ReactNode>>;
 };
 
-export function StageBar({ current, reachable = [], onSelect }: StageBarProps) {
+export function StageBar({ current, reachable = [], onSelect, lastStep, stepMenus }: StageBarProps) {
   return (
     <ol className="stage-bar" aria-label="Project stages">
       {STAGES.map((stage, index) => {
-        const jump = onSelect && reachable.includes(index) && index !== current;
+        const last = index === STAGES.length - 1;
+        const jump = onSelect && reachable.includes(index);
+        const render = last ? lastStep?.render : jump ? stepMenus?.[index] : undefined;
         const content = (
           <>
             <span className="stage-dot" aria-hidden="true">{index < current ? "✓" : index + 1}</span>
-            {stage}
+            {last && lastStep ? lastStep.label : stage}
           </>
         );
         return (
-          <li key={stage} className="stage-item" aria-current={index === current ? "step" : undefined} data-done={index < current}>
-            {jump ? (
+          <li
+            key={stage}
+            className="stage-item"
+            aria-current={index === current ? "step" : undefined}
+            data-done={index < current}
+            data-later={index > current}
+          >
+            {render ? (
+              render(content)
+            ) : jump ? (
               <button type="button" className="stage-link" onClick={() => onSelect(index)}>{content}</button>
             ) : (
               content

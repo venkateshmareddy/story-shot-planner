@@ -15,7 +15,7 @@ function isLookup(record: UsageRecord): boolean {
   return record.step === "originality-lookup" || record.model === "wikipedia";
 }
 
-export function UsageView({ sessions, budget }: { sessions: StorySession[]; budget: number }) {
+export function UsageView({ sessions }: { sessions: StorySession[] }) {
   const allRecords = sessions.flatMap((session) => session.usage);
   const totals = totalUsage(allRecords);
   const lookups = allRecords.filter(isLookup).length;
@@ -83,8 +83,6 @@ export function UsageView({ sessions, budget }: { sessions: StorySession[]; budg
         </div>
       </dl>
 
-      <BudgetMeter used={totals.totalTokens} budget={budget} />
-
       <h3 className="editor-section-head usage-by-session">Usage by session</h3>
       {sessions.length === 0 ? (
         <p className="muted">No sessions yet. Totals update after each AI step.</p>
@@ -121,8 +119,7 @@ export function UsageView({ sessions, budget }: { sessions: StorySession[]; budg
       )}
       <p className="muted usage-note">
         Token counts are reported by the model API per request and summed in this browser. They reset if you clear local
-        data. Cached input tokens are instructions the API reused from a recent request; they are billed at a discount and
-        still count towards the budget here. Requests count AI model calls; Wikipedia lookups from the originality check use
+        data. Cached input tokens are instructions the API reused from a recent request; they are billed at a discount. Requests count AI model calls; Wikipedia lookups from the originality check use
         no tokens and are listed separately.
       </p>
     </section>
@@ -131,46 +128,4 @@ export function UsageView({ sessions, budget }: { sessions: StorySession[]; budg
 
 function cachedShare(totals: { inputTokens: number; cachedTokens: number }) {
   return totals.inputTokens > 0 ? Math.round((totals.cachedTokens / totals.inputTokens) * 100) : 0;
-}
-
-function BudgetMeter({ used, budget }: { used: number; budget: number }) {
-  if (budget <= 0) {
-    return (
-      <p className="muted budget-empty">
-        No token budget set. Set a soft limit in <strong>Settings</strong> to track progress here.
-      </p>
-    );
-  }
-
-  const ratio = used / budget;
-  const over = ratio >= 1;
-  const warn = ratio >= 0.75 && ratio < 1;
-  const percent = Math.round(ratio * 100);
-  const fillClass = over ? "budget-fill budget-over" : warn ? "budget-fill budget-warn" : "budget-fill";
-
-  return (
-    <div className="budget-meter">
-      <div className="budget-meter-head">
-        <span className="editor-section-head">Token budget</span>
-        <span className="budget-meter-figure">
-          {format(used)} / {format(budget)} · {percent}%
-        </span>
-      </div>
-      <div
-        className="budget-track"
-        role="progressbar"
-        aria-label="Total tokens used against budget"
-        aria-valuemin={0}
-        aria-valuemax={budget}
-        aria-valuenow={Math.min(used, budget)}
-      >
-        <div className={fillClass} style={{ width: `${Math.min(ratio, 1) * 100}%` }} />
-      </div>
-      {over ? (
-        <p className="budget-note budget-note-over">Over budget by {format(used - budget)} tokens.</p>
-      ) : warn ? (
-        <p className="budget-note budget-note-warn">Approaching the budget — {format(budget - used)} tokens left.</p>
-      ) : null}
-    </div>
-  );
 }
