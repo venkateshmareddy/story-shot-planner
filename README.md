@@ -1,44 +1,87 @@
-# Story & Shot Planner
+# AI Creative Studio (Story & Shot Planner)
 
-Turn a story idea or finished story into an editable shot-by-shot plan with AI-assisted co-writing, creator approval, and PDF export.
+An AI creative director that guides filmmakers from a rough idea or a finished story to an approved, exportable shot-by-shot plan for a short film.
 
-## Local development
+Paste an idea, import a story (TXT or PDF), or record a voice note. The studio asks one adaptive question at a time, builds a scene and shot plan, and lets you edit every shot. Nothing from the AI changes your plan until you press **Apply**. When you approve a revision, you can export it as a PDF or Word blueprint.
 
-Use Node.js 24 with npm. The repository includes `.node-version` for version managers and `package-lock.json` for reproducible installs.
+## Features
+
+- Start from a pasted idea, an imported story, a voice note, or genre-led idea discovery.
+- Adaptive one-question interview, then a scene-by-scene shot plan (one outline call, then one call per scene in parallel).
+- Chat plus an editable Story Editor with a shot timeline, a shot inspector and a "Why this shot?" panel that checks quotes against your story.
+- Dialogue check against the imported story, with a **Use story wording** fix.
+- Draft and Approved revisions. Later edits start a new draft. PDF and DOCX export are labelled by revision.
+- Specialist reviews (cinematography, sound, editing, continuity), a story originality check and an engagement (audience retention) check.
+- Token usage per model call, token estimates before each paid action, and a usage CSV download.
+- Sessions are saved in the browser (`localStorage`). There is no database or login.
+
+## Setup
+
+Requirements: Node.js 24 and npm. `.node-version` is included for version managers.
 
 ```sh
+git clone https://github.com/venkateshmareddy/story-shot-planner.git
+cd story-shot-planner
 npm ci
+cp .env.example .env
+```
+
+Edit `.env` and add your keys (see below), then start the app:
+
+```sh
 npm run dev
 ```
 
-Open [localhost:3000](http://localhost:3000). Story intake works without API credentials.
+Open [localhost:3000](http://localhost:3000).
 
-## OpenAI setup
+## Keys needed (names only)
 
-Copy `.env.example` to `.env` if needed. Set `OPENAI_API_KEY` to the team-issued key and restart the dev server. Git ignores `.env`. On Vercel, set the same variable in the project's environment settings. Use a protected deployment when sharing the app with the team, since visitors with access can make requests billed to the team's key.
+| Variable | Required | Used for |
+| --- | --- | --- |
+| `OPENAI_API_KEY` | Yes | Story drafting, interview, shot planning, specialist reviews |
+| `GEMINI_API_KEY` | Only for voice notes | Voice note transcription |
+| `GEMINI_TRANSCRIBE_MODEL` | No | Overrides the default voice model |
+| `ALLOWED_STORY_MODELS`, `ALLOWED_VOICE_MODELS` | No | Comma-separated model allowlists for the Settings screen |
 
-| Feature | Model |
-| --- | --- |
-| Story draft, intent interview, and shot planning | `gpt-6.2-sol` |
-| Voice note transcription | `gpt-transcribe` |
+Keys stay on the server. They are never sent to the browser or logged. `.env` is ignored by Git. Without `OPENAI_API_KEY`, the app opens and intake works, but AI steps show "Not set up".
 
-The server uses the Responses and Audio Transcriptions APIs. Each model request starts from an explicit action. The server logs provider usage metadata when available and the SDK makes no automatic retries.
+Story model: `gpt-6.2-sol`. Voice model: Gemini for now, switching to `gpt-transcribe` at submission time.
 
-## Implemented
+## Run it on the sample input
 
-- Both **Start with an idea** and **Use a finished story** accept typed text, UTF-8 TXT files, and PDFs with selectable text.
-- Review and correct extracted text in the editor. PDF extraction runs on the app server and uses no OpenAI credits. Complex layouts can affect reading order. For image-only scans or password-protected PDFs, paste the text or upload a readable copy.
-- TXT uploads are limited to 5 MB, PDFs to 4 MB and 30 pages, and story text to 60,000 characters. The PDF limit leaves room under Vercel Functions' default request limit. Typed and TXT input stay in the browser. PDF bytes are sent to the application server for extraction. This scaffold keeps the draft in the current page session.
-- Choose **Review story** to develop an idea or start the intent interview for a finished story. Confirm intent to generate a shot draft.
-- Under **Voice note**, record with the browser microphone or upload an audio file up to 4 MB. Recording requires microphone permission on localhost or HTTPS. You can play the clip back before selecting **Transcribe voice note** to send it for transcription and fill the editor.
-- Durable storage, shot editing, plan approval, PDF export, and cost reporting are planned.
+The repo includes a short synthetic screenplay, [`samples/the-last-ferry.txt`](samples/the-last-ferry.txt).
+
+1. Start the app with `npm run dev` and open [localhost:3000](http://localhost:3000).
+2. Choose **Import a story** and select `samples/the-last-ferry.txt`.
+3. On **Check your story**, review the text and choose **Use this story**. A title is suggested for you.
+4. Answer the interview questions in the chat. Pick a suggested option or type your own. One answer is enough to continue.
+5. Choose **Create shot plan**. The plan appears in the Story Editor, with a token estimate shown first.
+6. Select a shot on the timeline to see **Why this shot?** and edit it. Open **Review tools** in the chat for specialist advice and press **Apply** to accept a proposal.
+7. Choose **Review & approve**, resolve or accept any listed issues, tick the confirmation and select **Approve plan**.
+8. Use the export menu to download the approved PDF or Word blueprint. Open **Usage** to see tokens per call and download the usage CSV.
+
+To start from text instead, choose **Paste an idea** and paste a sentence such as "An old ferry captain takes a boy on the last crossing before the bridge opens."
+
+## Limits
+
+TXT uploads up to 5 MB, PDFs up to 4 MB and 30 pages (selectable text only), and story text up to 60,000 characters. Limits are enforced on the server.
+
+## Checks
+
+```sh
+npm run lint
+npm run typecheck
+npm test
+npm run build
+```
+
+CI (`.github/workflows/checks.yml`) runs lint, type checking and a production build on pull requests and pushes to `main`. Tests use mocked model output and need no API key.
 
 ## Project layout
 
-- `src/app` contains the App Router pages and intake UI.
-- `src/app/api/story/import/route.ts` handles bounded PDF uploads and text extraction.
-- `src/app/api/story/plan/route.ts` and `src/app/api/story/transcribe/route.ts` handle authenticated provider calls from the server.
-- `src/lib/story-input.ts` defines the shared intake limits and response types.
-- `.github/workflows/checks.yml` runs lint, type checking, and a production build on pull requests and pushes to `main`.
-
-Run the same checks locally with `npm run lint`, `npm run typecheck`, and `npm run build`.
+- `src/app` – App Router pages, the Studio UI and API route handlers (`src/app/api/story/*`).
+- `src/lib` – shared schemas, limits, session storage, approval, export and usage logic.
+- `src/lib/server` – server-only OpenAI and Gemini helpers.
+- `src/agents/creative-director` – prompt stages for the creative director.
+- `samples` – synthetic sample story.
+- `test` – `node:test` suites.
