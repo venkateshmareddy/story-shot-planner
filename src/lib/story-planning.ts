@@ -104,6 +104,10 @@ export const planRequest = planOutput.transform(stripAppFields);
 /** Plans are written in parts so no single model call has to produce the whole plan. */
 export const MAX_PLAN_SCENES = 20;
 
+/** The longest film the planner makes; a longer request is planned at this length with an Assumption: note. */
+export const MAX_PLAN_MINUTES = 10;
+export const MAX_PLAN_SECONDS = MAX_PLAN_MINUTES * 60;
+
 /** Part 1 of plan generation: everything except the shots. */
 export const planOutlineOutput = z.object({
   title: z.string(),

@@ -31,7 +31,7 @@ export const FORMAT_REGISTRY: Record<FilmFormat, FormatProfile> = {
     enabled: true,
     tagline: "A single, focused dramatic idea told in a few minutes.",
     structure: "flat",
-    targetRuntimeSeconds: [60, 900],
+    targetRuntimeSeconds: [60, 600],
     shotPacingSeconds: [3, 6],
     contentKinds: ["dialogue", "voiceover"],
   },

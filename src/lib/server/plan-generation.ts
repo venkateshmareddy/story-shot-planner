@@ -27,7 +27,9 @@ import { findPlanProblem } from "@/lib/server/plan-validation";
 import { composeInstructions } from "@/lib/server/prompts";
 import { MAX_CONTEXT_FACTS, type StoryContext, toCollected } from "@/lib/story-context";
 import {
+  MAX_PLAN_MINUTES,
   MAX_PLAN_SCENES,
+  MAX_PLAN_SECONDS,
   type PlanOutline,
   planOutlineOutput,
   type ShotPlan,
@@ -72,10 +74,22 @@ export class PlanGenerationError extends Error {
   }
 }
 
-export const OUTLINE_MAX_OUTPUT_TOKENS = 3_000;
+export const OUTLINE_MAX_OUTPUT_TOKENS = 4_500;
 export const SCENE_MAX_OUTPUT_TOKENS = 4_500;
-export const OUTLINE_TIMEOUT_MS = 75_000;
-export const SCENE_TIMEOUT_MS = 100_000;
+export const OUTLINE_TIMEOUT_MS = 80_000;
+export const SCENE_TIMEOUT_MS = 95_000;
+
+export const SHORT_FILM_NOTE = `Assumption: This planner makes short films, so this is planned as a ${MAX_PLAN_MINUTES}-minute short.`;
+
+/** Scales an outline that runs past MAX_PLAN_SECONDS down to fit, keeping each scene's share; notes it once. */
+export function fitOutlineLength(outline: PlanOutline): PlanOutline {
+  const total = outline.scenes.reduce((sum, scene) => sum + Math.max(0, scene.seconds), 0);
+  if (total <= MAX_PLAN_SECONDS) return outline;
+  const scale = MAX_PLAN_SECONDS / total;
+  const scenes = outline.scenes.map((scene) => ({ ...scene, seconds: Math.max(1, Math.floor(Math.max(0, scene.seconds) * scale)) }));
+  const noted = outline.reviewNotes.some((note) => /planned as a \d+-minute short/i.test(note));
+  return { ...outline, scenes, reviewNotes: noted ? outline.reviewNotes : [SHORT_FILM_NOTE, ...outline.reviewNotes] };
+}
 
 type Shots = ShotPlan["scenes"][number]["shots"];
 
@@ -164,7 +178,7 @@ async function writeOutline(input: PlanInput, format: FilmFormat, callModel: Cal
   if (sceneCount === 0 || sceneCount > MAX_PLAN_SCENES) {
     throw new PlanGenerationError("outline", `The outline has ${sceneCount} scenes.`);
   }
-  return { outline: parsed.data, usage: result.usage };
+  return { outline: fitOutlineLength(parsed.data), usage: result.usage };
 }
 
 type SceneCall = Omit<ModelCall, "input" | "cachedPrefix" | "signal" | "timeoutMs">;

@@ -684,7 +684,7 @@ export function ConversationPanel({
               <li><strong>Full review</strong>: a check of the whole plan for gaps and weak spots.</li>
               <li><strong>Ask an expert</strong>: advice on one craft area, like camera or sound.</li>
               <li><strong>Originality</strong>: compares your plan with existing films and shows.</li>
-              <li><strong>Engagement</strong>: an AI estimate of where attention may dip. It isn’t real audience data.</li>
+              <li><strong>Retention</strong>: an AI estimate of where attention may dip. It isn’t real audience data.</li>
             </ul>
           <fieldset className="quick-actions quick-actions-refine">
             <legend className="sr-only">Ask a film expert</legend>

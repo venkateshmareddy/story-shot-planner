@@ -443,9 +443,10 @@ test("no UI copy shows viewer percentages, drop-off, retention rates or box-offi
   const { panelTitle, ...rest } = ENGAGEMENT_COPY;
   assert.equal(panelTitle, ENGAGEMENT_ENTRY_LABEL);
   assert.equal(ENGAGEMENT_ACTION.label, ENGAGEMENT_ENTRY_LABEL);
+  // The button name is the product name the filmmaker chose, like the entry label; the rest of the copy stays guarded.
+  assert.equal(ENGAGEMENT_ACTION.shortLabel, "Retention");
   const copy = [
     ...Object.values(rest),
-    ENGAGEMENT_ACTION.shortLabel,
     REPORT_CONFIRM_COPY.engagement.title,
     REPORT_CONFIRM_COPY.engagement.text,
     ...Object.values(RECOMMENDATION_ACTION_LABELS),

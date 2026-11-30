@@ -9,15 +9,20 @@ import {
   type PrewarmCall,
 } from "../src/lib/server/openai.ts";
 import {
+  fitOutlineLength,
   OUTLINE_MAX_OUTPUT_TOKENS,
+  OUTLINE_TIMEOUT_MS,
   type PlanInput,
   PlanGenerationError,
   runPlan,
   SCENE_MAX_OUTPUT_TOKENS,
   SCENE_TIMEOUT_MS,
+  SHORT_FILM_NOTE,
 } from "../src/lib/server/plan-generation.ts";
+import { maxDuration } from "../src/app/api/story/plan/route.ts";
+import { FORMAT_REGISTRY } from "../src/lib/formats.ts";
 import { composeInstructions } from "../src/lib/server/prompts.ts";
-import { MAX_PLAN_SCENES, type PlanOutline, planOutlineOutput, sceneShotsOutput, type ShotPlan } from "../src/lib/story-planning.ts";
+import { MAX_PLAN_MINUTES, MAX_PLAN_SCENES, MAX_PLAN_SECONDS, type PlanOutline, planOutlineOutput, sceneShotsOutput, type ShotPlan } from "../src/lib/story-planning.ts";
 import { sumUsage, type UsageRecord } from "../src/lib/usage.ts";
 import { sectionJson, sectionList, sectionText, sectionTitles } from "./model-input.ts";
 
@@ -464,4 +469,35 @@ test("over the wire: the prewarm and every scene request share one prefix part, 
   assert.equal((prewarmBody.text as { verbosity?: string }).verbosity, "low");
   assert.equal(total.cachedTokens, 3 * 1_800);
   assert.equal(total.inputTokens, 5 * 2_000);
+});
+
+const totalSeconds = (plan: PlanOutline) => plan.scenes.reduce((sum, scene) => sum + scene.seconds, 0);
+
+test("an outline within the short-film length is kept as it is", () => {
+  const short = outline(4);
+  assert.equal(fitOutlineLength(short), short);
+});
+
+test("a full-length request is planned as a short: the outline is scaled to the maximum and noted once", () => {
+  const long = { ...outline(MAX_PLAN_SCENES), scenes: outline(MAX_PLAN_SCENES).scenes.map((scene, index) => ({ ...scene, seconds: index % 2 ? 75 : 60 })) };
+  const fitted = fitOutlineLength(long);
+  assert.ok(totalSeconds(fitted) <= MAX_PLAN_SECONDS, String(totalSeconds(fitted)));
+  assert.ok(totalSeconds(fitted) > MAX_PLAN_SECONDS - MAX_PLAN_SCENES);
+  assert.ok(fitted.scenes.every((scene) => scene.seconds >= 1));
+  assert.deepEqual(fitted.reviewNotes, [SHORT_FILM_NOTE, "Assumption: it is winter."]);
+  assert.equal(fitted.scenes.length, long.scenes.length);
+
+  const alreadyNoted = { ...long, reviewNotes: [`Assumption: This planner makes short films, so this is planned as a ${MAX_PLAN_MINUTES}-minute short.`] };
+  assert.equal(fitOutlineLength(alreadyNoted).reviewNotes.length, 1);
+});
+
+test("the plan runs the fitted outline, and its time limits fit the route", async () => {
+  const long = { ...outline(12), scenes: outline(12).scenes.map((scene) => ({ ...scene, seconds: 75 })) };
+  const model = fakeModel({ outline: long });
+  const { plan } = await runPlan(INPUT, model.callModel);
+  assert.equal(plan.reviewNotes[0], SHORT_FILM_NOTE);
+  assert.ok(OUTLINE_TIMEOUT_MS + SCENE_TIMEOUT_MS <= maxDuration * 1_000);
+  assert.equal(FORMAT_REGISTRY.short_film.targetRuntimeSeconds[1], MAX_PLAN_SECONDS);
+  assert.ok(composeInstructions("plan_outline", "short_film").includes(`at most ${MAX_PLAN_MINUTES} minutes`));
+  assert.ok(composeInstructions("interview", "short_film").includes(`short films of at most ${MAX_PLAN_MINUTES} minutes`));
 });

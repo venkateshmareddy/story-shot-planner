@@ -41,7 +41,7 @@ request. Then run `npm test`. `test/brain.test.ts` compares every final instruct
 
 | Placeholder | Value from |
 |---|---|
-| `{{MAX_PLAN_SCENES}}`, `{{MAX_RENAMES}}` | `src/lib/story-planning.ts` |
+| `{{MAX_PLAN_SCENES}}`, `{{MAX_PLAN_MINUTES}}`, `{{MAX_RENAMES}}` | `src/lib/story-planning.ts` |
 | `{{MAX_UNRESOLVED}}`, `{{SKIPPED_ANSWER}}`, `{{DECIDE_ANSWER}}` | `src/lib/story-context.ts` |
 | `{{MAX_OPTIONS}}` | `src/lib/interview.ts` |
 | `{{MAX_VISUAL_MENTIONS}}` | `src/lib/visual-discovery.ts` |

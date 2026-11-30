@@ -5,7 +5,7 @@ import { MAX_OPTIONS } from "@/lib/interview";
 import { MAX_FINDINGS, MAX_REFERENCES, MAX_TROPES, SEVERITIES, SEVERITY_DEFINITIONS } from "@/lib/originality";
 import { brainFile, brainSections } from "@/lib/server/brain";
 import { DECIDE_ANSWER, MAX_UNRESOLVED, SKIPPED_ANSWER } from "@/lib/story-context";
-import { MAX_PLAN_SCENES, MAX_RENAMES } from "@/lib/story-planning";
+import { MAX_PLAN_MINUTES, MAX_PLAN_SCENES, MAX_RENAMES } from "@/lib/story-planning";
 import { MAX_VISUAL_MENTIONS } from "@/lib/visual-discovery";
 
 export type Stage =
@@ -65,6 +65,7 @@ const STAGE_VARS = {
   EDIT_DATA: brainFile("rules/EDIT_DATA.md"),
   ENGAGEMENT_RUBRIC: brainFile("rules/ENGAGEMENT_RUBRIC.md"),
   MAX_PLAN_SCENES,
+  MAX_PLAN_MINUTES,
   MAX_RENAMES,
   MAX_UNRESOLVED,
   MAX_VISUAL_MENTIONS,
